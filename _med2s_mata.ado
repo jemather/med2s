@@ -1,0 +1,28 @@
+*! _med2s_mata 1.0.0  2026-11-30  med2s package
+*  1.0.0  expects med2s.mata 1.0.0 (adds _med2s_flag_unid, the identification
+*         screen). A session still holding an older med2s Mata reloads it.
+*  dev 4.3  expected med2s.mata 4.3 (the delta-method b term in _med2s_d4es).
+*  dev 4.2  expected med2s.mata 4.2 (_med2s_hdfe_S, _med2s_d4es).
+*  Makes sure med2s's Mata (med2s.mata) is loaded, at the version this package
+*  expects. Called at the top of every med2s program that touches Mata.
+*  Calling a Mata function under capture is the check: it fails with r(3499)
+*  when the function is undefined. (Do not use `mata which' for this: it is
+*  unreliable for session-defined functions.)
+program define _med2s_mata
+    local want "1.0.0"
+    local mv ""
+    capture mata: st_local("mv", _med2s_mata_ver())
+    if (_rc | "`mv'" != "`want'") {
+        capture findfile med2s.mata
+        if (_rc) {
+            display as error "med2s.mata not found on the ado-path; reinstall the med2s package"
+            exit 601
+        }
+        quietly run `"`r(fn)'"'
+        capture mata: st_local("mv", _med2s_mata_ver())
+        if (_rc | "`mv'" != "`want'") {
+            display as error "med2s: loading med2s.mata failed (expected version `want', got `mv')"
+            exit 3499
+        }
+    }
+end

@@ -1,0 +1,46 @@
+v 3
+d med2s: natural direct and indirect effects (mediation) in staggered-adoption
+d difference-in-differences, built on the two-stage DiD first stage of Gardner (2021).
+d
+d The b-path is a within-unit slope corrected with placebo moments from
+d pseudo-treated pre-adoption rows; a signal test labels mediators whose
+d b-path is not identified. Inference is a cluster bootstrap that re-runs every
+d first stage. Includes diagnostics (anticipation, placebo windows, unit trends,
+d joint growth, cluster counts), a sensitivity analysis for treatment-induced
+d confounding and a results table.
+d
+d The first-stage Mata is adapted from did2s by Kyle Butts (MIT); did2s is not required.
+d
+d Author: Ted Matherly, University of Oklahoma
+d Support: https://github.com/jemather/med2s
+d License: MIT
+d
+d Version 1.0.0, 30 November 2026. Requires Stata 16 or later.
+d Distribution-Date: 20261130
+d
+d Example data: net get med2s  (med2s_example.csv, example.do, make_example.do)
+f med2s.ado
+f med2s_ci.ado
+f med2s_bs.ado
+f med2s_diag.ado
+f med2s_sens.ado
+f med2s_report.ado
+f med2s_firststage.ado
+f _med2s_antic.ado
+f _med2s_core.ado
+f _med2s_mata.ado
+f _med2s_parsesig.ado
+f _med2s_pmom.ado
+f _med2s_pseudotreat.ado
+f _med2s_sens_core.ado
+f _med2s_sigse.ado
+f med2s.mata
+f med2s.sthlp
+f med2s_ci.sthlp
+f med2s_diag.sthlp
+f med2s_firststage.sthlp
+f med2s_report.sthlp
+f med2s_sens.sthlp
+f examples/med2s_example.csv
+f examples/example.do
+f examples/make_example.do

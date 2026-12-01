@@ -1,0 +1,26 @@
+/* med2s colours, as in docs/med2s.svg: forest and mint */
+:root {
+  --med2s-forest: #1b4332;
+  --med2s-mint: #95d5b2;
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: var(--med2s-forest);
+  --md-primary-fg-color--light: #2d6a4f;
+  --md-primary-fg-color--dark: #10291f;
+  --md-primary-bg-color: #ffffff;
+  --md-accent-fg-color: #2d6a4f;
+  --md-accent-fg-color--transparent: rgba(45, 106, 79, 0.1);
+  --md-typeset-a-color: #2d6a4f;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: var(--med2s-forest);
+  --md-primary-fg-color--light: #2d6a4f;
+  --md-primary-fg-color--dark: #10291f;
+  --md-primary-bg-color: #e9f5ee;
+  --md-accent-fg-color: var(--med2s-mint);
+  --md-accent-fg-color--transparent: rgba(149, 213, 178, 0.12);
+  --md-typeset-a-color: var(--med2s-mint);
+}
+.md-header__button.md-logo img {
+  height: 1.6rem;
+}

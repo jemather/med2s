@@ -1,0 +1,14 @@
+# dev notes and personal workflow files stay out of the public repo
+notes/
+CLAUDE.md
+HANDOFF.md
+# Stata output
+*.log
+*.smcl
+*.dta
+!examples/med2s_example.csv
+# docs build
+site/
+.DS_Store
+.cache/
+.claude/

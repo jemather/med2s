@@ -1,0 +1,92 @@
+site_name: med2s
+site_description: Mediation (natural direct and indirect effects) in staggered-adoption difference-in-differences
+site_url: https://jemather.github.io/med2s/
+repo_url: https://github.com/jemather/med2s
+repo_name: jemather/med2s
+edit_uri: edit/main/docs/
+copyright: med2s is free software under the MIT License
+
+docs_dir: docs
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  logo: med2s.svg
+  favicon: med2s-favicon.svg
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - content.action.edit
+
+extra_css:
+  - assets/extra.css
+  - https://unpkg.com/katex@0.16.11/dist/katex.min.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - assets/katex.js
+  - https://unpkg.com/katex@0.16.11/dist/katex.min.js
+  - https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: install.md
+      - Quick start: quickstart.md
+  - Method:
+      - How it works: guide/how-it-works.md
+      - Workflow and design choices: guide/workflow.md
+      - Inference and clustering: guide/inference.md
+      - Diagnostics: guide/diagnostics.md
+      - Sensitivity: guide/sensitivity.md
+      - Reporting results: guide/reporting.md
+  - Stata:
+      - stata/index.md
+      - Command reference: stata/reference.md
+  - Python:
+      - python/index.md
+      - API reference: python/reference.md
+  - R: r/index.md
+  - Validation: validation.md
+  - Limitations: limitations.md
+  - Changelog: changelog.md
+  - Citing: citing.md

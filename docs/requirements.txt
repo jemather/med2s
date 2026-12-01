@@ -1,0 +1,3 @@
+# Docs build with Zensical (reads mkdocs.yml); pinned to the versions last built and checked.
+zensical==0.1.2
+pymdown-extensions==13.1

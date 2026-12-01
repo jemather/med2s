@@ -1,0 +1,4 @@
+v 3
+d med2s: mediation in staggered-adoption difference-in-differences
+d Ted Matherly, https://github.com/jemather/med2s
+p med2s Natural direct and indirect effects in staggered-adoption DiD (two-stage first stage)
