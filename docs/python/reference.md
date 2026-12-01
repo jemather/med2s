@@ -42,7 +42,7 @@ med2s_diag(data, outcome, mediator, absorb, treatment, cluster,
            keep_singletons=False) -> Med2sDiag
 ```
 
-`Med2sDiag`: `.r` (`ant_*`, `d1_*`, `d4_*`, `cl_*` under the Stata names),
+`Med2sDiag`: `.r` (`ant_*`, `trend_*`, `growth_*`, `cl_*` under the Stata names),
 `.placebo` (DataFrame: gap k N b_pl b_pl_se signal t_d b_adj nie adopt_idx
 npre), `.summary()`.
 

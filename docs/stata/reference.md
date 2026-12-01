@@ -75,5 +75,5 @@ pre-periods, or treatment that switches off.
 flag) and `r(se_ratio)` (analytic over bootstrap se of $d$).
 
 `med2s_diag` stores `r(ant_*)`, `r(ant_flag)`, `r(placebo)` (matrix),
-`r(d1_*)`, `r(d1_flag)`, `r(d4_*)` (including `r(d4_flag)` and `r(d4_dir)`)
+`r(trend_*)`, `r(trend_flag)`, `r(growth_*)` (including `r(growth_flag)` and `r(growth_dir)`)
 and `r(cl_*)`.

@@ -54,8 +54,8 @@ med2s_report draws_m, labels("m") export(table.csv, replace)
 
 ## Recommended workflow
 
-1. **`med2s_diag`**: anticipation check, placebo-window grid, unit trends (D1),
-   joint growth (D4), cluster counts.
+1. **`med2s_diag`**: anticipation check, placebo-window grid, unit-trend test,
+   joint-growth test, cluster counts.
 2. **`med2s_ci, saving()`**: cluster bootstrap **at the level where treatment
    is assigned**, 1,000 replications, percentile intervals; report the number
    of clusters.

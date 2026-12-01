@@ -1,7 +1,8 @@
 *------------------------------------------------------------------------------
-* med2s.mata  --  med2s package 1.0.0 (2026-11-30)
+* med2s.mata  --  med2s package 1.0.0 (2026-12-01)
 *
-* 1.0.0  First public release. Singleton screen: _med2s_peel_single() drops,
+* 1.0.0  First public release (2026-12-01 build: _med2s_d4es renamed
+*      _med2s_growthes, version string "1.0.0-2"). Singleton screen: _med2s_peel_single() drops,
 *      to a fixed point, untreated rows whose level in any absorb() dimension
 *      has exactly one untreated row left (reghdfe convention).
 *      Identification screen: _med2s_flag_unid()
@@ -11,15 +12,15 @@
 *      estimating them under an arbitrary normalization. One extra PCG solve
 *      against a deterministic Weyl-sequence direction (no RNG state is
 *      touched). The design-building half of _med2s_setup() is factored out
-*      as _med2s_build(); arithmetic unchanged. Version string 1.0.0.
-* dev 4.3  _med2s_d4es() takes the row-level influence of the adjusted b-path
+*      as _med2s_build(); arithmetic unchanged.
+* dev 4.3  _med2s_growthes() takes the row-level influence of the adjusted b-path
 *      (psib, built in med2s_diag) and adds its term to the NDE-slope SE:
 *      NDE-slope = s_Y - b s_A, so its cluster score is the fixed-b score
 *      minus s_A times b's cluster score (delta method). M8d measured the
 *      fixed-b SE at .075 size where the shift grows .20 per period.
 *      Returns also the fixed-b SE, b's SE and the covariance term.
-* dev 4.2  Adds _med2s_hdfe_S() and _med2s_d4es() for med2s_diag's analytic
-*      D4 test (event-time slopes of the a-path and the residual direct-
+* dev 4.2  Adds _med2s_hdfe_S() and _med2s_growthes() for med2s_diag's analytic
+*      joint-growth test (event-time slopes of the a-path and the residual direct-
 *      effect, with the Gardner/Butts first-stage-corrected cluster SE).
 *
 * Mata for med2s. Loaded on first use by _med2s_mata.ado (findfile + run), so
@@ -34,7 +35,7 @@
 * construct_V*, which med2s never called. Added: _med2s_fs() (void wrapper:
 * residual only), _med2s_att() (placebo ATT with the Gardner/Butts first-
 * stage-corrected cluster SE, used by med2s_diag), _med2s_hdfe_S() and
-* _med2s_d4es() (dev 4.2), _med2s_build(), _med2s_flag_unid() and _med2s_peel_single() (1.0.0).
+* _med2s_growthes() (dev 4.2), _med2s_build(), _med2s_flag_unid() and _med2s_peel_single() (1.0.0).
 * See NOTICE for the did2s license.
 *
 * Solver notes (from did2s v0.10-0.12): the first-stage system is singular but
@@ -62,13 +63,13 @@ capture mata mata drop _med2s_fs()
 capture mata mata drop _med2s_hdfe_V()
 capture mata mata drop _med2s_hdfe_S()
 capture mata mata drop _med2s_att()
-capture mata mata drop _med2s_d4es()
+capture mata mata drop _med2s_growthes()
 capture mata mata drop _med2s_prob()
 mata:
 
   string scalar _med2s_mata_ver()
   {
-    return("1.0.0")
+    return("1.0.0-2")
   }
 
   struct _med2s_prob {
@@ -512,11 +513,11 @@ mata:
     return((b, sqrt(V[1, 1]), rows(uniqrows(clv)), s.rmax))
   }
 
-  /* 4.2/4.3: analytic D4. An event study of the first-stage residuals of Y
+  /* 4.2/4.3: the analytic joint-growth test. An event study of the first-stage residuals of Y
      and M (second stage = one dummy per kept event time, no constant, as in
-     did2s) gives beta_Y and beta_M, the D4 profiles. Each D4 slope is the
+     did2s) gives beta_Y and beta_M, the event-time profiles. Each slope is the
      linear contrast w'beta with w_e = (e - ebar) / sum (e - ebar)^2, which is
-     exactly the unweighted regression slope over event times that D4 reports:
+     exactly the unweighted regression slope over event times that med2s_diag reports:
        a-slope   s_A = w' beta_M
        NDE-slope s_N = w' beta_Y - b s_A
      Scores: the did2s first-stage-corrected cluster scores of each first
@@ -524,15 +525,15 @@ mata:
      estimation errors and their covariance:
        var(w'beta) = || A (X2'X2)^-1 w ||^2,   A = cluster sums of S.
      4.3: psibname holds each row's influence on b (treated and placebo
-     moment rows; see med2s_diag's _med2s_d4bpsi). The NDE-slope cluster
+     moment rows; see med2s_diag's _med2s_bpsi). The NDE-slope cluster
      score becomes  gn_g - s_A * psib_g  (delta method in b). With
      psibname == "" the 4.2 fixed-b SE is returned in both positions.
-     etname holds the event time on the rows D4 keeps, missing elsewhere.
+     etname holds the event time on the rows the test keeps, missing elsewhere.
      Returns (a_slope, a_se, nde_slope, nde_se, K, G, rmax,
               nde_se_fixed, b_se, nde_bcov)
      where nde_bcov = sum_g gn_g * psib_g (so nde_se^2 = nde_se_fixed^2
      + s_A^2 b_se^2 - 2 s_A nde_bcov). */
-  real rowvector _med2s_d4es(string scalar yname, string scalar mname, string scalar qy, string scalar qm, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, string scalar etname, real scalar b, real scalar tol, real scalar maxiter, string scalar adjy, string scalar adjm, string scalar psibname)
+  real rowvector _med2s_growthes(string scalar yname, string scalar mname, string scalar qy, string scalar qm, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, string scalar etname, real scalar b, real scalar tol, real scalar maxiter, string scalar adjy, string scalar adjm, string scalar psibname)
   {
     struct _med2s_prob scalar sy, sm
     real colvector uy, um, et, lev, clv, p, w, bw, betay, betam, u2y, u2m, ga, gn, psib, pb, gnf

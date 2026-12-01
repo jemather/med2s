@@ -1,54 +1,58 @@
-*! med2s_diag 1.0.0  2026-11-30  med2s package
+*! med2s_diag 1.0.0  2026-12-01  med2s package
 *
 * 1.0.0  First public release. Every first stage applies the singleton and
 *      identification screens of med2s_firststage (including the
 *      anticipation check's placebo first stage, _med2s_patt);
-*      keepsingletons keeps singletons. D4 tags each event time on its first
-*      kept row (dev 4.x used the first row in sort order, so an event time
-*      whose first row had been screened out was dropped). Otherwise = dev 4.3.
+*      keepsingletons keeps singletons. The joint-growth test tags each event
+*      time on its first kept row (dev 4.x used the first row in sort order,
+*      so an event time whose first row had been screened out was dropped).
+*      2026-12-01: the trend tests are named for what they test. Returns
+*      d1_* became trend_* (the unit-trend test) and d4_* became growth_*
+*      (the joint-growth test; d4_a_growth/d4_nde_growth became
+*      growth_a_rate/growth_nde_rate). Otherwise = dev 4.3.
 * dev 4.3  The NDE-slope SE carries b's sampling error (delta method). 4.2 treated
 *      b as fixed; M8d measured that SE's size at .055 where the mediator
 *      shift grows .10 per period and .075 at .20, because the omitted term
 *      is Var(b) x a-slope^2. NDE-slope = s_Y - b s_A, so its cluster score
 *      is the fixed-b score minus s_A times b's cluster score. b's score
-*      (_med2s_d4bpsi) is the influence of each treated and placebo moment
+*      (_med2s_bpsi) is the influence of each treated and placebo moment
 *      row on b = (c1 - c0)/(v1 - v0), from the same partialled residuals
 *      med2s uses; like the signal test's se(d) it treats the first-stage
-*      residuals as data. New returns: d4_nde_se_fixed (the 4.2 SE),
-*      d4_b_se, d4_nde_bcov, d4_bdiff (b rebuilt here vs med2s's b, a
-*      check, ~1e-15). d4_nde_se, _z, _p and d4_flag now use the full SE.
-* dev 4.2  D4 becomes a test. Each D4 slope (a-path profile, residual direct-
+*      residuals as data. New returns: growth_nde_se_fixed (the 4.2 SE),
+*      growth_b_se, growth_nde_bcov, growth_bdiff (b rebuilt here vs med2s's b, a
+*      check, ~1e-15). growth_nde_se, _z, _p and growth_flag now use the full SE.
+* dev 4.2  The joint-growth test becomes a test. Each of its slopes (a-path profile, residual direct-
 *      effect profile) gets the did2s first-stage-corrected cluster SE: the
 *      profiles are an event study of the first-stage residuals (one dummy per
 *      kept event time), and each slope is the contrast w'beta over event
-*      times, so var = w'Vw (med2s.mata 4.2, _med2s_d4es). Two-sided p per
+*      times, so var = w'Vw (med2s.mata 4.2, _med2s_growthes). Two-sided p per
 *      slope; the JOINT GROWTH flag fires when both p < 0.05 (an intersection-
-*      union test: no multiplicity correction). d4_dir = sign(a-slope x
+*      union test: no multiplicity correction). growth_dir = sign(a-slope x
 *      NDE-slope) is the predicted direction of the b-path bias. The NDE slope
 *      treats b as fixed (its sampling error is omitted: second order unless
 *      the a-slope is large; measured in M8 cell b1). Point values of every
-*      D4 return are unchanged from 4.1.1. New returns: d4_a_se d4_a_z d4_a_p
-*      d4_nde_se d4_nde_z d4_nde_p d4_flag d4_dir d4_G d4_esdiff.
+*      joint-growth return are unchanged from 4.1.1. New returns: growth_a_se growth_a_z growth_a_p
+*      growth_nde_se growth_nde_z growth_nde_p growth_flag growth_dir growth_G growth_esdiff.
 *      M8b (empirical thresholds) motivated it: a joint rule separates the
 *      harmful joint growth (b +6.5% at shift .10 / direct .15 per period)
 *      from growth in either alone.
 * dev 4.1.1  string cluster ids: cluster() is marked out with strok (4.1 marked
 *      out every row, and the first Mata call failed with r(3301)).
-* dev 4.1  D1 is cluster-aware. When clusters contain more than one unit, the
+* dev 4.1  The unit-trend test is cluster-aware. When clusters contain more than one unit, the
 *      F(q, n_u - 2q) reference assumes the q unit trend slopes are
 *      independent, which shared cluster x time shocks break: m7c measured
-*      D1 false alarms of .125 (G = 50) and .148 (G = 210) under clustered
+*      unit-trend false alarms of .125 (G = 50) and .148 (G = 210) under clustered
 *      assignment, with mean F still 1.0 (too wide, not shifted). The test is
 *      now a cluster-robust t: z_i = ESS_i / s^2 - 1 per unit (mean 0 and,
 *      under iid errors, variance 2 under H0), summed within clusters, t =
 *      sum(z) / sqrt(G/(G-1) sum_g (C_g - Cbar)^2), one-sided, t(G-1).
 *      With one unit per cluster (cluster = unit, as in every unclustered
 *      design) the validated F test is used unchanged (m7c: size .035-.063).
-*      Returns d1_ref (0 = F, 1 = cluster t), d1_G, d1_m_t, d1_y_t.
-*      Text: anticipation is settled before D1 is read (m7c: anticipation
-*      alone trips D1 12-17%); D4's reading of joint growth (m7b).
+*      Returns trend_ref (0 = F, 1 = cluster t), trend_G, trend_m_t, trend_y_t.
+*      Text: anticipation is settled before the unit-trend test is read
+*      (m7c: anticipation alone trips it 12-17%); the joint-growth reading (m7b).
 * Diagnostics for med2s. Cheap: no bootstrap anywhere; about 10 first-stage
-* fits with the default grid (plus two for D4's SEs in 4.2).
+* fits with the default grid (plus two for the joint-growth SEs).
 *
 *   tests(all) = anticipation placebo trend clusters   (default)
 *
@@ -65,13 +69,13 @@
 *                 the adjusted b per window. Robustness only: the adjusted b
 *                 should be stable across windows. (b drifting with gap is NOT
 *                 an anticipation test; M3 withdrew that reading.)
-*   trend         D1: test of unit-specific linear trends in the untreated-
+*   trend         Unit-trend test: unit-specific linear trends in the untreated-
 *                 row first-stage residuals of M (gate) and Y (F, or a
 *                 cluster-robust t when clusters hold several units), plus the
 *                 correlation and regression slope (beta) of the unit trend
 *                 slopes. M4: trends attenuate the adjusted b-path while the
-*                 signal flag stays silent; D1's F detects them.
-*                 D4: event-time slopes of the a-path profile and of the
+*                 signal flag stays silent; the unit-trend F detects them.
+*                 Joint-growth test: event-time slopes of the a-path profile and of the
 *                 residual direct-effect profile, each with a corrected SE
 *                 (4.2), and the joint-growth flag.
 *   clusters      G, treated clusters, units, rows-based effective number of
@@ -79,16 +83,16 @@
 *
 * REFERENCE DISTRIBUTIONS (new in 4.0 -- the simulations thresholded these
 * diagnostics against clean-cell percentiles, which do not transfer to user
-* data): D1 uses F(q, n_untreated - 2q), q = units with an estimable slope,
-* or the 4.1 cluster-robust t(G-1); the anticipation check and D4 (4.2) use
+* data): the unit-trend test uses F(q, n_untreated - 2q), q = units with an estimable slope,
+* or the 4.1 cluster-robust t(G-1); the anticipation check and the joint-growth test use
 * normal p-values of b/se. Size checked in M7 (m7c): unclustered .033-.068 for
-* every reference; clustered, D1 t .024-.037 (G 20-210; the F was .125-.148),
+* every reference; clustered, unit-trend t .024-.037 (G 20-210; the F was .125-.148),
 * anticipation check .105 at G 50 skewed, .060-.072 at G 50 equal, G 20
-* equal and G 210 skewed. D4's size and power: M8 (m8d).
+* equal and G 210 skewed. Joint-growth size and power: M8 (m8d).
 *
 * Replaces med2s_diag.do r3.2 and med2s_trenddiag.do r3.2. Removed: gate
 * (rho_M), ratio, cohort, permwin, negctrl (+ leak-localizer, med2s_split),
-* D2, D3.
+* and the other simulation-era trend diagnostics (incl. early/late b).
 *------------------------------------------------------------------------------
 program define med2s_diag, rclass
     syntax [if] [in], OUTcome(varname numeric) MEDiator(varname numeric) ///
@@ -262,7 +266,7 @@ program define med2s_diag, rclass
     }
 
     *==========================================================================
-    * TREND: D1 (gate) and D4 (joint-growth test, 4.2)
+    * TREND: the unit-trend test (gate) and the joint-growth test
     *==========================================================================
     if (`want_tr') {
         tempvar uY uM est trrows urows ket
@@ -274,67 +278,67 @@ program define med2s_diag, rclass
         qui gen byte `trrows' = `est' & `treatment' == 1
         qui gen byte `urows'  = `est' & `treatment' == 0
 
-        _med2s_d1 if `urows', uy(`uY') um(`uM') unitvar(`unitvar') timevar(`timevar') ///
+        _med2s_trend if `urows', uy(`uY') um(`uM') unitvar(`unitvar') timevar(`timevar') ///
             cluster(`clnum')
-        foreach s in d1_m_share d1_y_share d1_m_f d1_y_f d1_m_p d1_y_p d1_m_q d1_m_dfr ///
-            d1_corr d1_slope d1_nunits d1_ref d1_G d1_m_t d1_y_t {
+        foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
+            trend_corr trend_slope trend_nunits trend_ref trend_G trend_m_t trend_y_t {
             local `s' = r(`s')
         }
-        local d1_flag = (`d1_m_p' < 0.05)
+        local trend_flag = (`trend_m_p' < 0.05)
 
-        * headline adjusted b for D4 (the estimator's own value)
+        * headline adjusted b for the joint-growth test (the estimator's own value)
         quietly med2s if `touse0', `mopts' adjust(placebo) adjgap(`adjgap') adjk(`adjk') quietly
         local b_adj = r(b_dev)
-        _med2s_d4, uy(`uY') um(`uM') trrows(`trrows') urows(`urows') touse(`touse') ///
+        _med2s_growth, uy(`uY') um(`uM') trrows(`trrows') urows(`urows') touse(`touse') ///
             treatment(`treatment') unitvar(`unitvar') timevar(`timevar') ///
             badj(`b_adj') minsupp(`minsupp') genet(`ket')
-        foreach s in d4_ne d4_a_slope d4_nde_slope d4_a_growth d4_nde_growth d4_a_mean d4_nde_mean {
+        foreach s in growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate growth_a_mean growth_nde_mean {
             local `s' = r(`s')
         }
 
         *-> 4.2/4.3: corrected SEs of the two slopes, and the joint flag
-        foreach s in d4_a_se d4_a_z d4_a_p d4_nde_se d4_nde_z d4_nde_p d4_flag d4_dir d4_G d4_esdiff ///
-            d4_nde_se_fixed d4_b_se d4_nde_bcov d4_bdiff {
+        foreach s in growth_a_se growth_a_z growth_a_p growth_nde_se growth_nde_z growth_nde_p growth_flag growth_dir growth_G growth_esdiff ///
+            growth_nde_se_fixed growth_b_se growth_nde_bcov growth_bdiff {
             local `s' = .
         }
-        if (`d4_ne' >= 3 & `d4_ne' < . & `b_adj' < .) {
+        if (`growth_ne' >= 3 & `growth_ne' < . & `b_adj' < .) {
             tempvar psib
-            _med2s_d4bpsi, outcome(`outcome') mediator(`mediator') absorb(`absorb') ///
+            _med2s_bpsi, outcome(`outcome') mediator(`mediator') absorb(`absorb') ///
                 treatment(`treatment') unitvar(`unitvar') timevar(`timevar') touse(`touse') ///
                 uy(`uY') um(`uM') x(`x') covars(`covars') covarsm(`covarsm') ///
                 anticipation(`anticipation') adjgap(`adjgap') adjk(`adjk') gen(`psib') `keepsingletons'
             local b_rep = r(b)
-            local d4_bdiff = reldif(`b_rep', `b_adj')
-            _med2s_d4se, yvar(`outcome') mvar(`mediator') est(`est') treatment(`treatment') ///
+            local growth_bdiff = reldif(`b_rep', `b_adj')
+            _med2s_growthse, yvar(`outcome') mvar(`mediator') est(`est') treatment(`treatment') ///
                 absorb(`absorb') cluster(`clnum') et(`ket') badj(`b_adj') ///
                 covars(`covars') covarsm(`covarsm') psib(`psib')
             local es_a  = r(a_slope)
             local es_n  = r(nde_slope)
-            local d4_a_se   = r(a_se)
-            local d4_nde_se = r(nde_se)
-            local d4_nde_se_fixed = r(nde_se_fixed)
-            local d4_b_se     = r(b_se)
-            local d4_nde_bcov = r(nde_bcov)
-            local d4_G      = r(G)
-            if (`d4_a_se' < . & `d4_a_se' > 0 & `d4_nde_se' < . & `d4_nde_se' > 0) {
-                local d4_a_z   = `es_a'/`d4_a_se'
-                local d4_nde_z = `es_n'/`d4_nde_se'
-                local d4_a_p   = 2*normal(-abs(`d4_a_z'))
-                local d4_nde_p = 2*normal(-abs(`d4_nde_z'))
-                local d4_flag  = (`d4_a_p' < 0.05 & `d4_nde_p' < 0.05)
-                local d4_dir   = sign(`es_a' * `es_n')
+            local growth_a_se   = r(a_se)
+            local growth_nde_se = r(nde_se)
+            local growth_nde_se_fixed = r(nde_se_fixed)
+            local growth_b_se     = r(b_se)
+            local growth_nde_bcov = r(nde_bcov)
+            local growth_G      = r(G)
+            if (`growth_a_se' < . & `growth_a_se' > 0 & `growth_nde_se' < . & `growth_nde_se' > 0) {
+                local growth_a_z   = `es_a'/`growth_a_se'
+                local growth_nde_z = `es_n'/`growth_nde_se'
+                local growth_a_p   = 2*normal(-abs(`growth_a_z'))
+                local growth_nde_p = 2*normal(-abs(`growth_nde_z'))
+                local growth_flag  = (`growth_a_p' < 0.05 & `growth_nde_p' < 0.05)
+                local growth_dir   = sign(`es_a' * `es_n')
             }
-            * the event-study slopes must reproduce D4's own (a check, returned)
-            local d4_esdiff = max(reldif(`es_a', `d4_a_slope'), reldif(`es_n', `d4_nde_slope'))
+            * the event-study slopes must reproduce the profile slopes (a check, returned)
+            local growth_esdiff = max(reldif(`es_a', `growth_a_slope'), reldif(`es_n', `growth_nde_slope'))
         }
 
-        display as txt _n "TREND (D1): unit-specific linear trends in untreated-row first-stage residuals"
+        display as txt _n "UNIT TRENDS: unit-specific linear trends in untreated-row first-stage residuals"
         display as txt %-24s "" %9s "F" %9s "t" %10s "p" %10s "share"
-        display as txt %-24s "  M (gate)" as res %9.3f `d1_m_f' %9.2f `d1_m_t' %10.4f `d1_m_p' %10.3f `d1_m_share'
-        display as txt %-24s "  Y" as res %9.3f `d1_y_f' %9.2f `d1_y_t' %10.4f `d1_y_p' %10.3f `d1_y_share'
-        display as txt "  unit trend slopes, Y on M: slope (beta) " as res %8.4f `d1_slope' ///
-            as txt "   corr " as res %6.3f `d1_corr' as txt "   (" as res `d1_nunits' as txt " units)"
-        if (`d1_flag') {
+        display as txt %-24s "  M (gate)" as res %9.3f `trend_m_f' %9.2f `trend_m_t' %10.4f `trend_m_p' %10.3f `trend_m_share'
+        display as txt %-24s "  Y" as res %9.3f `trend_y_f' %9.2f `trend_y_t' %10.4f `trend_y_p' %10.3f `trend_y_share'
+        display as txt "  unit trend slopes, Y on M: slope (beta) " as res %8.4f `trend_slope' ///
+            as txt "   corr " as res %6.3f `trend_corr' as txt "   (" as res `trend_nunits' as txt " units)"
+        if (`trend_flag') {
             display as error "  -> UNIT TRENDS IN M (p < 0.05). They inflate treated-row mediator variance and"
             display as error "     attenuate the adjusted b-path toward beta, with the signal flag silent"
             display as error "     (M4: b_hat = (b + beta*x)/(1 + x), x rising with F - 1). Report as a"
@@ -342,38 +346,38 @@ program define med2s_diag, rclass
             display as error "     applied here."
         }
         else display as txt "  -> no unit trends detected in M."
-        if (`d1_ref' == 1) display as txt "  reference: cluster-robust t(" as res `d1_G' - 1 ///
-            as txt "), " as res `d1_G' as txt " clusters of units (unit trends share cluster shocks)"
-        else display as txt "  reference: F(" as res `d1_m_q' as txt ", " as res `d1_m_dfr' ///
+        if (`trend_ref' == 1) display as txt "  reference: cluster-robust t(" as res `trend_G' - 1 ///
+            as txt "), " as res `trend_G' as txt " clusters of units (unit trends share cluster shocks)"
+        else display as txt "  reference: F(" as res `trend_m_q' as txt ", " as res `trend_m_dfr' ///
             as txt "); share is not comparable across panel lengths, F is."
-        display as txt "  Read D1 after anticipation() is settled: unmodelled anticipation alone"
-        display as txt "  looks like a unit trend (D1 fired 12-17% under anticipation in M7)."
+        display as txt "  Read this test after anticipation() is settled: unmodelled anticipation"
+        display as txt "  alone looks like a unit trend (the test fired 12-17% under anticipation in M7)."
 
-        display as txt _n "TREND (D4): event-time slopes over " as res `d4_ne' as txt " event times" ///
+        display as txt _n "JOINT GROWTH: event-time slopes over " as res `growth_ne' as txt " event times" ///
             "   (se: did2s-corrected, clustered on `cluster')"
         display as txt %-24s "" %11s "slope" %10s "se" %9s "p" %11s "growth/pd"
-        display as txt %-24s "  a-path profile" as res %11.4f `d4_a_slope' %10.4f `d4_a_se' ///
-            %9.4f `d4_a_p' %11.3f `d4_a_growth'
-        display as txt %-24s "  direct-effect profile" as res %11.4f `d4_nde_slope' %10.4f `d4_nde_se' ///
-            %9.4f `d4_nde_p' %11.3f `d4_nde_growth'
-        if (`d4_flag' == 1) {
+        display as txt %-24s "  a-path profile" as res %11.4f `growth_a_slope' %10.4f `growth_a_se' ///
+            %9.4f `growth_a_p' %11.3f `growth_a_rate'
+        display as txt %-24s "  direct-effect profile" as res %11.4f `growth_nde_slope' %10.4f `growth_nde_se' ///
+            %9.4f `growth_nde_p' %11.3f `growth_nde_rate'
+        if (`growth_flag' == 1) {
             display as error "  -> JOINT GROWTH (both slopes p < 0.05). The mediator shift and the direct"
             display as error "     effect both change with event time; the within b-path absorbs part of the"
             display as error "     direct effect's drift. Predicted direction of the b-path bias: " ///
-                cond(`d4_dir' > 0, "UPWARD", "DOWNWARD") "."
+                cond(`growth_dir' > 0, "UPWARD", "DOWNWARD") "."
             display as error "     Report as a limitation; the flag detects the condition, not its size."
         }
-        else if (`d4_flag' == 0) {
+        else if (`growth_flag' == 0) {
             display as txt "  -> no joint growth detected. One profile growing alone did not bias b (M4, M7)."
         }
-        else display as txt "  -> D4 test not computed (fewer than 3 event times, or b undefined)."
+        else display as txt "  -> joint-growth test not computed (fewer than 3 event times, or b undefined)."
         display as txt "  Flag: both slopes p < 0.05, two-sided (intersection-union). The direct-effect"
         display as txt "  slope's se includes the sampling error of b (delta method)."
 
-        foreach s in d1_m_share d1_y_share d1_m_f d1_y_f d1_m_p d1_y_p d1_corr d1_slope d1_nunits ///
-            d1_ref d1_G d1_m_t d1_y_t d1_flag d4_ne d4_a_slope d4_nde_slope d4_a_growth d4_nde_growth ///
-            d4_a_mean d4_nde_mean d4_a_se d4_a_z d4_a_p d4_nde_se d4_nde_z d4_nde_p d4_flag d4_dir ///
-            d4_G d4_esdiff d4_nde_se_fixed d4_b_se d4_nde_bcov d4_bdiff {
+        foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_corr trend_slope trend_nunits ///
+            trend_ref trend_G trend_m_t trend_y_t trend_flag growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate ///
+            growth_a_mean growth_nde_mean growth_a_se growth_a_z growth_a_p growth_nde_se growth_nde_z growth_nde_p growth_flag growth_dir ///
+            growth_G growth_esdiff growth_nde_se_fixed growth_b_se growth_nde_bcov growth_bdiff {
             return scalar `s' = ``s''
         }
     }
@@ -484,21 +488,22 @@ end
 
 
 *==============================================================================
-* D1: unit-trend content of untreated-row residuals (med2s_trenddiag r3.2 D1,
+* Unit-trend test: unit-trend content of untreated-row residuals (as in
+*   med2s_trenddiag r3.2,
 *   plus p-values). Rows in `if' are the untreated estimation rows.
 *   p: F(q, n_u - 2q) when every cluster holds one unit with a slope (or no
 *   cluster() is given); otherwise the cluster-robust t (4.1, see header).
 *==============================================================================
-program define _med2s_d1, rclass sortpreserve
+program define _med2s_trend, rclass sortpreserve
     syntax [if], UY(varname numeric) UM(varname numeric) UNITvar(varname numeric) ///
         TIMEvar(varname numeric) [CLUSTER(varname numeric)]
     marksample touse, novarlist
     local urows `touse'
-    foreach s in d1_m_share d1_y_share d1_m_f d1_y_f d1_m_p d1_y_p d1_m_q d1_m_dfr ///
-        d1_corr d1_slope d1_nunits d1_G d1_m_t d1_y_t {
+    foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
+        trend_corr trend_slope trend_nunits trend_G trend_m_t trend_y_t {
         local `s' = .
     }
-    local d1_ref = 0
+    local trend_ref = 0
     tempvar tbar dt sxx utag slopeM slopeY
     qui by `unitvar', sort: egen double `tbar' = mean(cond(`urows', `timevar', .))
     qui gen double `dt' = `timevar' - `tbar' if `urows'
@@ -525,14 +530,14 @@ program define _med2s_d1, rclass sortpreserve
         local nur = r(N)
         local lv = lower("`v'")
         if (`TSS' > 0 & `q' > 0) {
-            local d1_`lv'_share = `ESS'/`TSS'
+            local trend_`lv'_share = `ESS'/`TSS'
             local dfr = `nur' - 2*`q'
             if (`dfr' > 0 & `TSS' > `ESS') {
-                local d1_`lv'_f = (`ESS'/`q') / ((`TSS' - `ESS')/`dfr')
-                local d1_`lv'_p = Ftail(`q', `dfr', `d1_`lv'_f')
+                local trend_`lv'_f = (`ESS'/`q') / ((`TSS' - `ESS')/`dfr')
+                local trend_`lv'_p = Ftail(`q', `dfr', `trend_`lv'_f')
                 if ("`lv'" == "m") {
-                    local d1_m_q   = `q'
-                    local d1_m_dfr = `dfr'
+                    local trend_m_q   = `q'
+                    local trend_m_dfr = `dfr'
                 }
                 *-> 4.1 cluster-robust t when clusters hold several units
                 if ("`cluster'" != "") {
@@ -552,10 +557,10 @@ program define _med2s_d1, rclass sortpreserve
                         qui summarize `cd2', meanonly
                         local V = `G'/(`G' - 1) * r(sum)
                         if (`V' > 0) {
-                            local d1_`lv'_t = `S'/sqrt(`V')
-                            local d1_`lv'_p = ttail(`G' - 1, `d1_`lv'_t')
-                            local d1_ref = 1
-                            local d1_G = `G'
+                            local trend_`lv'_t = `S'/sqrt(`V')
+                            local trend_`lv'_p = ttail(`G' - 1, `trend_`lv'_t')
+                            local trend_ref = 1
+                            local trend_G = `G'
                         }
                     }
                     drop `zi' `cg' `nz' `ctag'
@@ -567,34 +572,34 @@ program define _med2s_d1, rclass sortpreserve
         drop `rbar' `dr' `sxy' `sl' `sse' `dr2'
     }
     qui count if `utag'
-    local d1_nunits = r(N)
-    if (`d1_nunits' > 2) {
+    local trend_nunits = r(N)
+    if (`trend_nunits' > 2) {
         qui correlate `slopeM' `slopeY' if `utag'
-        if (r(N) > 2) local d1_corr = r(rho)
+        if (r(N) > 2) local trend_corr = r(rho)
         capture qui regress `slopeY' `slopeM' if `utag'
-        if (!_rc) local d1_slope = _b[`slopeM']
+        if (!_rc) local trend_slope = _b[`slopeM']
     }
-    foreach s in d1_m_share d1_y_share d1_m_f d1_y_f d1_m_p d1_y_p d1_m_q d1_m_dfr ///
-        d1_corr d1_slope d1_nunits d1_ref d1_G d1_m_t d1_y_t {
+    foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
+        trend_corr trend_slope trend_nunits trend_ref trend_G trend_m_t trend_y_t {
         return scalar `s' = ``s''
     }
 end
 
 
 *==============================================================================
-* D4: event-time shape of the a-path and of the residual direct effect
-*   (med2s_trenddiag r3.2 D4; point values unchanged in 4.2)
+* Joint-growth test: event-time shape of the a-path and of the residual
+*   direct effect (as in med2s_trenddiag r3.2; point values unchanged in 4.2)
 *     a_e   = mean(uM | treated, e) - mean(uM | untreated)
 *     tot_e = mean(uY | treated, e) - mean(uY | untreated)
 *     nde_e = tot_e - b_adj * a_e
 *   4.2: genet(newvar) stores the event time on the rows the profiles use
-*   (missing elsewhere), for _med2s_d4se.
+*   (missing elsewhere), for _med2s_growthse.
 *==============================================================================
-program define _med2s_d4, rclass sortpreserve
+program define _med2s_growth, rclass sortpreserve
     syntax , UY(varname numeric) UM(varname numeric) TRROWS(varname) UROWS(varname) ///
         TOUSE(varname) TREATment(varname) UNITvar(varname numeric) TIMEvar(varname numeric) ///
         BADJ(real) MINSUPP(real) [GENET(name)]
-    foreach s in d4_ne d4_a_slope d4_nde_slope d4_a_growth d4_nde_growth d4_a_mean d4_nde_mean {
+    foreach s in growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate growth_a_mean growth_nde_mean {
         local `s' = .
     }
     if ("`genet'" != "") qui gen double `genet' = .
@@ -623,40 +628,40 @@ program define _med2s_d4, rclass sortpreserve
         qui bysort `et' `keep': gen byte `etag' = (_n == 1) & `keep' & ///
             !missing(`a_e') & !missing(`tot_e')
         qui count if `etag'
-        local d4_ne = r(N)
+        local growth_ne = r(N)
         if ("`genet'" != "") qui replace `genet' = `et' if `keep' & !missing(`a_e') & !missing(`tot_e')
-        if (`d4_ne' >= 3) {
+        if (`growth_ne' >= 3) {
             tempvar aa nde
             qui gen double `aa'  = `a_e' - `uMbar0' if `etag'
             qui gen double `nde' = (`tot_e' - `uYbar0') - `badj'*`aa' if `etag'
             qui summarize `aa' if `etag', meanonly
-            local d4_a_mean = r(mean)
+            local growth_a_mean = r(mean)
             qui summarize `nde' if `etag', meanonly
-            local d4_nde_mean = r(mean)
+            local growth_nde_mean = r(mean)
             capture qui regress `aa' `et' if `etag'
-            if (!_rc) local d4_a_slope = _b[`et']
+            if (!_rc) local growth_a_slope = _b[`et']
             capture qui regress `nde' `et' if `etag'
-            if (!_rc) local d4_nde_slope = _b[`et']
-            if (`d4_a_slope' < . & abs(`d4_a_mean') > 1e-8) ///
-                local d4_a_growth = `d4_a_slope'/abs(`d4_a_mean')
-            if (`d4_nde_slope' < . & abs(`d4_nde_mean') > 1e-8) ///
-                local d4_nde_growth = `d4_nde_slope'/abs(`d4_nde_mean')
+            if (!_rc) local growth_nde_slope = _b[`et']
+            if (`growth_a_slope' < . & abs(`growth_a_mean') > 1e-8) ///
+                local growth_a_rate = `growth_a_slope'/abs(`growth_a_mean')
+            if (`growth_nde_slope' < . & abs(`growth_nde_mean') > 1e-8) ///
+                local growth_nde_rate = `growth_nde_slope'/abs(`growth_nde_mean')
         }
     }
-    foreach s in d4_ne d4_a_slope d4_nde_slope d4_a_growth d4_nde_growth d4_a_mean d4_nde_mean {
+    foreach s in growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate growth_a_mean growth_nde_mean {
         return scalar `s' = ``s''
     }
 end
 
 
 *==============================================================================
-* dev 4.2  D4 slopes with the did2s first-stage-corrected cluster SE.
-*   Refits the Y and M first stages on the estimation rows (identical to D4's:
+* dev 4.2  Joint-growth slopes with the did2s first-stage-corrected cluster SE.
+*   Refits the Y and M first stages on the estimation rows (identical to the profiles':
 *   the rows are the same and the first stage uses only their untreated
 *   part), builds one second-stage dummy per event time in et() and returns
-*   the slope contrasts and their SEs from _med2s_d4es (med2s.mata 4.2).
+*   the slope contrasts and their SEs from _med2s_growthes (med2s.mata 4.2).
 *==============================================================================
-program define _med2s_d4se, rclass
+program define _med2s_growthse, rclass
     syntax , YVAR(varname numeric) MVAR(varname numeric) EST(varname) ///
         TREATment(varname) ABSorb(varlist numeric) CLUSTER(varname numeric) ///
         ET(varname) BADJ(real) [COVars(varlist fv) COVARSM(varlist fv) ///
@@ -675,7 +680,7 @@ program define _med2s_d4se, rclass
     qui gen double `ay' = .
     qui gen double `am' = .
     tempname R
-    mata: st_matrix("`R'", _med2s_d4es("`yvar'", "`mvar'", "`qy'", "`qm'", "`absorb'", ///
+    mata: st_matrix("`R'", _med2s_growthes("`yvar'", "`mvar'", "`qy'", "`qm'", "`absorb'", ///
         "`treatment'", "`est'", "`cluster'", "`et'", `badj', `tolerance', `maxiter', "`ay'", "`am'", "`psib'"))
     capture scalar drop __med2s_rmax
     return scalar a_slope   = `R'[1,1]
@@ -705,7 +710,7 @@ end
 *   as data (as in the signal test's se(d)). Returns r(b) (to be checked
 *   against med2s's b), r(v1) r(v0) r(n1) r(n0).
 *==============================================================================
-program define _med2s_d4bpsi, rclass
+program define _med2s_bpsi, rclass
     syntax , OUTcome(varname numeric) MEDiator(varname numeric) ABSorb(varlist numeric) ///
         TREATment(varname) UNITvar(varname numeric) TIMEvar(varname numeric) ///
         TOUSE(varname) UY(varname numeric) UM(varname numeric) GEN(name) ///

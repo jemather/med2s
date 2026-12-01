@@ -12,7 +12,7 @@ help med2s
 |---|---|
 | `med2s` | point estimates |
 | `med2s_ci` | cluster bootstrap, percentile CIs, saved draws |
-| `med2s_diag` | anticipation check, placebo grid, trends (D1, D4), cluster counts |
+| `med2s_diag` | anticipation check, placebo grid, unit-trend and joint-growth tests, cluster counts |
 | `med2s_sens` | sensitivity to treatment-induced confounding (from saved draws) |
 | `med2s_report` | results table across mediators (from saved draws) |
 | `med2s_firststage` | first-stage residual (utility) |

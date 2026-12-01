@@ -7,8 +7,8 @@ simulations of how the method behaves.
 
 | suite | what it checks | result (1.0.0) |
 |---|---|---|
-| `tests/test_med2s.do` (Stata) | recovery of known a, b, NIE, NDE and Total averaged over 30 seeded panels; first stage = explicit-dummy OLS; Total, a, all four placebo moments, b and the clustered se(d) rebuilt by hand; $t_d^2$; D4's variance identity; Total = did2s ATT; the identification and singleton screens; error paths; the workflow commands | 42 checks pass (the did2s check is skipped when did2s is not installed) |
-| development regression suite (Stata) | package (with `keepsingletons`) = the frozen do-file implementation r3.8 to 1e-9, with bootstrap draws bit-identical; cluster-aware D1 rebuilt by hand; D4 SEs = did2s event study + `lincom` | 34 + 14 + 24 checks pass |
+| `tests/test_med2s.do` (Stata) | recovery of known a, b, NIE, NDE and Total averaged over 30 seeded panels; first stage = explicit-dummy OLS; Total, a, all four placebo moments, b and the clustered se(d) rebuilt by hand; $t_d^2$; the joint-growth test's variance identity; Total = did2s ATT; the identification and singleton screens; error paths; the workflow commands | 42 checks pass (the did2s check is skipped when did2s is not installed) |
+| development regression suite (Stata) | package (with `keepsingletons`) = the frozen do-file implementation r3.8 to 1e-9, with bootstrap draws bit-identical; cluster-aware unit-trend test rebuilt by hand; joint-growth SEs = did2s event study + `lincom` | 34 + 14 + 24 checks pass |
 | Python `pytest` | every value `med2s`, `med2s_diag`, `med2s_sens` and `med2s_report` return = Stata 1.0.0 (5 panels × 12, × 7 option sets; Stata's own draws files); bootstrap replicates of Stata's own draws; recovery; identification; errors | 122 tests pass |
 | R `testthat` | every value `med2s`, `med2s_diag`, `med2s_sens` and `med2s_report` return = Stata 1.0.0 on the same panels and draws; the R package's own unit tests (sample construction, both first-stage engines, the signal test, the bootstrap) | 8,966 expectations pass |
 
@@ -36,11 +36,11 @@ results, as stated in the help file:
 - Signal flag: liberal below about 700 clusters (false pass about 6% at 136
   clusters, about 10% at 34); the bootstrap bound about 8% at 34.
 - Diagnostics: false-alarm rates 3–7% on unclustered designs (50–3,000 units,
-  10–24 periods); cluster-robust D1 2–4% under clustered assignment (20–210
+  10–24 periods); cluster-robust unit-trend test 2–4% under clustered assignment (20–210
   clusters), with 84% power at 210 clusters against weak trends and 99–100%
   against moderate ones.
 - Unit trends in $M$: $b$ fell from 0.80 to 0.33 at strong trends with the
-  signal flag off; D1 fired in every panel.
+  signal flag off; the unit-trend test fired in every panel.
 - Joint growth: NIE bias about +7% when the shift grew 10% and the direct
   effect 15% per period, about +24% at twice those rates.
 - Treatment-induced confounding: NIE coverage fell to .22; it is undetectable,

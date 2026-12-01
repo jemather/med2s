@@ -19,7 +19,7 @@ res = med2s(df, **kw)
 res.total, res.nie, res.nde, res.lowsignal
 res["sig_t"]                      # every Stata r() scalar, under the same name
 
-diag = med2s_diag(df, **kw)       # anticipation, placebo grid, D1/D4, clusters
+diag = med2s_diag(df, **kw)       # anticipation, placebo grid, trend tests, clusters
 ci = med2s_ci(df, **kw, reps=1000, seed=20261130)
 ci.table                          # estimate, bse, lo, hi, nvalid per quantity
 med2s_sens(ci).breakdown_share
@@ -50,7 +50,7 @@ The test suite (`pytest`, under half a minute) compares Python with Stata med2s
   `anticipation`, `x`, `covars`, `sigcrit="off"`, `minsignal`, `lean`, a
   disconnected panel, and singleton dropping in every panel's placebo refit.
 - **`med2s_diag`:** every returned scalar and the placebo grid on 5 panels ×
-  7 option sets, including the corrected SEs of the anticipation check and D4.
+  7 option sets, including the corrected SEs of the anticipation check and the joint-growth test.
 - **`med2s_sens` and `med2s_report`:** every entry of the grid, breakdown
   shares and table on Stata's own bootstrap draws, including the not-identified
   and error paths.

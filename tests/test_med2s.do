@@ -13,7 +13,7 @@
 *      seeded panels with a known mechanism, where the unadjusted b is biased
 *   H  hand computations on one panel: first stage = explicit-dummy OLS,
 *      Total, a, the four placebo moments, b rebuilt, influence SE of d,
-*      sig_F = t_d^2; D4's variance identity
+*      sig_F = t_d^2; the joint-growth test's variance identity
 *   D  Total = did2s ATT (static spec), if did2s is installed; else skipped
 *   I  identification screen on a disconnected panel; nothing dropped on a
 *      connected one; med2s leaves the RNG state untouched
@@ -239,13 +239,13 @@ _t "H sig_F = t_d^2 >= 0 when t_d < 0 (t_d = `=string(r(sig_t), "%6.3f")')" ///
     (r(sig_t) < 0 & r(sig_F) > 0 & abs(r(sig_F) - (r(sig_t))^2) < 1e-10)
 _t "H no treatment-induced variance: flagged low-signal" (r(lowsignal) == 1)
 
-* D4 variance identity: nde_se^2 = fixed^2 + s_A^2 b_se^2 - 2 s_A bcov
+* joint-growth variance identity: nde_se^2 = fixed^2 + s_A^2 b_se^2 - 2 s_A bcov
 _dgp, n(150) t(12) seed(77) g(30)
 qui med2s_diag, outcome(y) mediator(m) absorb(unit time) treatment(d) cluster(state) tests(trend)
-local lhs = r(d4_nde_se)^2
-local rhs = r(d4_nde_se_fixed)^2 + r(d4_a_slope)^2 * r(d4_b_se)^2 - 2 * r(d4_a_slope) * r(d4_nde_bcov)
+local lhs = r(growth_nde_se)^2
+local rhs = r(growth_nde_se_fixed)^2 + r(growth_a_slope)^2 * r(growth_b_se)^2 - 2 * r(growth_a_slope) * r(growth_nde_bcov)
 _rel `lhs' `rhs'
-_t "H D4 variance identity (1e-10)" (r(d) < 1e-10)
+_t "H joint-growth variance identity (1e-10)" (r(d) < 1e-10)
 
 *==============================================================================
 * D  Total = did2s ATT (static), when did2s is installed

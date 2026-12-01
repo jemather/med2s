@@ -4,8 +4,8 @@
 |---|---|
 | mediator shifts only in level | signal flag; report "not identified" |
 | anticipation | `med2s_diag` anticipation check (weak for M only); `anticipation()`, set generously |
-| unit-specific trends in M | `med2s_diag` trend (D1); report as a limitation |
-| direct effect and shift both growing | `med2s_diag` trend (D4 joint-growth flag); report as a limitation |
+| unit-specific trends in M | `med2s_diag` unit-trend test; report as a limitation |
+| direct effect and shift both growing | `med2s_diag` joint-growth test; report as a limitation |
 | treatment-induced M–Y confounding | undetectable; `med2s_sens` |
 | clustering below assignment | by design; `cluster()` at the assignment level |
 | few or unequal clusters | report G; bootstrap signal bound below ~100 clusters; anticipation check liberal |
@@ -18,7 +18,7 @@ Other boundaries:
   `anticipation()`. Where it switches off, only `adjust(none)` runs, and its
   b-path is biased.
 - **Small-cluster liberalness is documented, not corrected.** At roughly 34–50
-  clusters the signal flag, the anticipation check and D4 run at about 10%,
+  clusters the signal flag, the anticipation check and the joint-growth test run at about 10%,
   10% and 7% against a nominal 5%.
 - **R absorbs unit and period only.** Stata and Python accept further
   `absorb()` terms.

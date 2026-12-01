@@ -18,7 +18,7 @@ State `anticipation(p)` and the placebo window if they differ from the defaults 
 ## Assumptions (methods section)
 
 State three assumptions:
-1. **Parallel trends for the outcome and for each mediator.** Support it with event studies in the appendix, and with the `med2s_diag` trend check (D1), which tests for unit-specific trends in the mediator.
+1. **Parallel trends for the outcome and for each mediator.** Support it with event studies in the appendix, and with the `med2s_diag` unit-trend test, which tests for unit-specific trends in the mediator.
 2. **Placebo periods represent the mediator's ordinary variation.** The placebo correction removes confounding that is present before and after adoption. It does not remove confounding created by treatment; the sensitivity analysis assesses that.
 3. **Mediator validity.** The measured mediator reflects the mechanism, not a by-product of treatment. Argue this for the application; it is not a parameter. If a second indicator of the mediator from an independent source exists, report it.
 
@@ -60,8 +60,8 @@ Calibrating language for the breakdown share (a suggestion, not a statistical ru
 
 **B. Identification diagnostics, from `med2s_diag`:**
 - **Anticipation check.** The pre-adoption ATTs of Y and M with their p-values. State the `anticipation()` you chose and why.
-- **Trend check.** D1's statistic and p for the mediator, and the trend slope beta. D1 uses a cluster-robust reference when treatment is assigned to groups of units. If D1 fires, say so as a limitation: unit trends in M bias the indirect effect toward zero, and the signal flag does not detect them. Read D1 only after settling `anticipation()`, because unmodelled anticipation also trips it.
-- **Event-time profiles (D4).** If both the a-path and the direct-effect profiles grow with time since adoption, say that the indirect effect may be overstated. In simulation, joint growth biased it upward by about 7%. Either one growing alone did not.
+- **Unit-trend test.** Its statistic and p for the mediator, and the trend slope beta. It uses a cluster-robust reference when treatment is assigned to groups of units. If it fires, say so as a limitation: unit trends in M bias the indirect effect toward zero, and the signal flag does not detect them. Read it only after settling `anticipation()`, because unmodelled anticipation also trips it.
+- **Joint-growth test.** If both the a-path and the direct-effect profiles grow with time since adoption, say that the indirect effect may be overstated. In simulation, joint growth biased it upward by about 7%. Either one growing alone did not.
 - **Placebo-window grid.** The adjusted b-path across gap × k, as a robustness table.
 - **Cluster counts.** G, clusters with treated rows, and the effective number of clusters.
 - **Unadjusted NIE.** For comparison, with one sentence on why it is biased: it is diluted by ordinary mediator variation.
@@ -81,7 +81,7 @@ A sensitivity figure is not recommended by default. At pi = 0 the indirect effec
 - [ ] 1,000 bootstrap replications, seed reported.
 - [ ] Default placebo window (`adjgap(1) adjk(3)`), or deviations justified.
 - [ ] Mediators flagged by t_d listed as not identified, not dropped. Bootstrap bound for d reported if G is below ~100.
-- [ ] `med2s_diag` trend check reported; D1 firing stated as a limitation.
+- [ ] `med2s_diag` unit-trend test reported; a firing test stated as a limitation.
 - [ ] Breakdown share in the main table, at pi = 0.
 - [ ] If `unid_n` > 0 (rows dropped as not identified by the first stage), the count stated and the reason (disconnected fixed effects) given.
 - [ ] Mediator-validity argument in the assumptions.

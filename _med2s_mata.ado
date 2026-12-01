@@ -1,15 +1,17 @@
-*! _med2s_mata 1.0.0  2026-11-30  med2s package
-*  1.0.0  expects med2s.mata 1.0.0 (adds _med2s_flag_unid, the identification
-*         screen). A session still holding an older med2s Mata reloads it.
-*  dev 4.3  expected med2s.mata 4.3 (the delta-method b term in _med2s_d4es).
-*  dev 4.2  expected med2s.mata 4.2 (_med2s_hdfe_S, _med2s_d4es).
+*! _med2s_mata 1.0.0  2026-12-01  med2s package
+*  1.0.0  expects med2s.mata "1.0.0-2" (adds _med2s_flag_unid and
+*         _med2s_peel_single; _med2s_d4es renamed _med2s_growthes). A session
+*         still holding an older med2s Mata, including the first 1.0.0 build,
+*         reloads it.
+*  dev 4.3  expected med2s.mata 4.3 (the delta-method b term in _med2s_growthes).
+*  dev 4.2  expected med2s.mata 4.2 (_med2s_hdfe_S, _med2s_growthes).
 *  Makes sure med2s's Mata (med2s.mata) is loaded, at the version this package
 *  expects. Called at the top of every med2s program that touches Mata.
 *  Calling a Mata function under capture is the check: it fails with r(3499)
 *  when the function is undefined. (Do not use `mata which' for this: it is
 *  unreliable for session-defined functions.)
 program define _med2s_mata
-    local want "1.0.0"
+    local want "1.0.0-2"
     local mv ""
     capture mata: st_local("mv", _med2s_mata_ver())
     if (_rc | "`mv'" != "`want'") {

@@ -20,7 +20,7 @@ options, defaults and example data and are tested against each other.
   implementation to 1e-9.
 - **`r(sig_F)`** is $t_d^2$. Internal builds returned $-t_d^2$ when $t_d < 0$
   (macro expansion of `` `t'^2 ``).
-- **D4** tags each event time on its first kept row. Internal builds used the
+- **The joint-growth test** tags each event time on its first kept row. Internal builds used the
   first row in sort order, so an event time whose first row had been screened
   out was dropped.
 - Version numbering restarts at 1.0.0. File headers keep the internal history
@@ -39,14 +39,14 @@ returned; bootstrap percentiles use Stata's definition (type 2).
 
 ## Internal builds (not released)
 
-- **dev 4.3** (2026-09-23): the direct-effect slope's SE in D4 includes the
+- **dev 4.3** (2026-09-23): the direct-effect slope's SE in the joint-growth test includes the
   sampling error of b (delta method).
-- **dev 4.2**: D4 becomes a test: corrected SEs for both event-time slopes,
+- **dev 4.2**: the joint-growth profiles become a test: corrected SEs for both event-time slopes,
   the joint-growth flag and the predicted direction.
 - **dev 4.1.1** (2026-09-22): string `cluster()` ids fixed in `med2s_diag` and
   `med2s_ci`; string ids relabelled in bootstrap replicates; rows with a
   missing cluster id dropped.
-- **dev 4.1**: the D1 trend check becomes cluster-aware.
+- **dev 4.1**: the unit-trend test becomes cluster-aware.
 - **dev 4.0** (2026-09-22): first package build from the do-file
   implementation (r3.8). Defaults set to the validated specification
   (`adjust(placebo)`, within b-path). Removed: `bpath()`, `cohort`,

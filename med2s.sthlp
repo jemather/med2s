@@ -314,26 +314,26 @@ at 50 equal-sized or 210 skewed clusters.
 stable across windows.
 
 {phang}
-{cmd:trend}, D1: tests for unit-specific linear trends in the untreated
+{cmd:trend}, the {bf:unit-trend test}: tests for unit-specific linear trends in the untreated
 first-stage residuals of {it:M} (the gate) and {it:Y}, and reports the slope
 beta of the units' {it:Y} trends on their {it:M} trends. Trends in {it:M}
 attenuate the adjusted b-path toward beta while the signal flag stays silent;
 in simulation b fell from 0.80 to 0.33 at strong trends with the flag off and
-D1 firing in every panel. With one unit per cluster D1 uses an F reference;
+the test firing in every panel. With one unit per cluster it uses an F reference;
 when clusters contain several units (treatment assigned to groups) it uses a
 cluster-robust t(G-1), because shocks shared within a cluster make the units'
 trends move together. Settle {opt anticipation()} first: unmodelled
-anticipation looks like a unit trend and trips D1.
+anticipation looks like a unit trend and trips the test.
 
 {phang}
-{cmd:trend}, D4 (the joint-growth test): the event-time profiles of the
+{cmd:trend}, the {bf:joint-growth test}: the event-time profiles of the
 a-path (mean uM on treated rows at each event time) and of the residual
 direct effect (the same for uY, minus b times the a-path), over event times
 where at least {opt minsupp()} (default 0.5) of the event-time-0 units are
 still observed. Each profile's linear slope over event time is tested
 two-sided with the did2s first-stage-corrected cluster SE: the profiles are an
 event study of the first-stage residuals, and the slope is a fixed contrast of
-its coefficients. {cmd:r(d4_flag)} is set when both slopes have p < 0.05.
+its coefficients. {cmd:r(growth_flag)} is set when both slopes have p < 0.05.
 {p_end}
 {pmore}
 Why both: the within b-path is a slope of uY on uM across treated rows. If the
@@ -342,12 +342,12 @@ drift together inside each treated unit for a reason other than transmission,
 and b absorbs the drift. Either one changing alone produces no such
 covariance and did not bias the estimator in simulation; both together biased
 the NIE by about +7% when the shift grew 10% and the direct effect 15% per
-period, and by about +24% at twice those rates. {cmd:r(d4_dir)} is the
+period, and by about +24% at twice those rates. {cmd:r(growth_dir)} is the
 predicted direction of the b-path bias, the sign of (a-slope x direct-effect
 slope). The flag detects the condition, not its size in your data: report it
 as a limitation. The direct-effect slope's SE includes the sampling
 error of b (delta method), which matters when the mediator shift grows
-quickly; {cmd:r(d4_nde_se_fixed)} is the SE without it.
+quickly; {cmd:r(growth_nde_se_fixed)} is the SE without it.
 {p_end}
 
 {phang}
@@ -359,7 +359,7 @@ The analytic references were checked by simulation: on unclustered designs
 from 50 to 3,000 units and 10 to 24 periods their false-alarm rates were
 3-7%, and their power matched the simulation-calibrated thresholds used in
 developing the method. Under clustered assignment (20 to 210 clusters, shared
-cluster-by-year shocks) the cluster-robust D1 raised 2-4% false alarms, a
+cluster-by-year shocks) the cluster-robust unit-trend test raised 2-4% false alarms, a
 little below 5% and so on the safe side, where the unit-level F had raised
 13-15%. Its power there stayed high: 84% at 210 clusters against weak trends,
 99-100% against moderate ones.
@@ -428,16 +428,16 @@ plus {cmd:r(d_lo1s)} and {cmd:r(boot_lowsignal)} (the bootstrap signal flag)
 and {cmd:r(se_ratio)} (analytic over bootstrap se of d).{p_end}
 
 {pstd}{cmd:med2s_diag} stores {cmd:r(ant_*)}, {cmd:r(ant_flag)},
-{cmd:r(placebo)} (matrix), {cmd:r(d1_*)}, {cmd:r(d1_flag)}, {cmd:r(d4_*)} and
-{cmd:r(cl_*)}. D4: {cmd:r(d4_a_slope)} {cmd:r(d4_a_se)}
-{cmd:r(d4_a_z)} {cmd:r(d4_a_p)} and the same for {cmd:d4_nde_}; {cmd:r(d4_flag)}
-(both p < 0.05); {cmd:r(d4_dir)} (+1 upward, -1 downward predicted b bias);
-{cmd:r(d4_ne)} event times used; {cmd:r(d4_G)} clusters; the growth rates
-{cmd:r(d4_a_growth)} {cmd:r(d4_nde_growth)} (slope over |profile mean|); and
-{cmd:r(d4_esdiff)}, an internal check that the event-study slopes equal the
-profile slopes (about 1e-12); {cmd:r(d4_b_se)} (the SE of b used in the
-delta-method term), {cmd:r(d4_nde_se_fixed)}, {cmd:r(d4_nde_bcov)} and
-{cmd:r(d4_bdiff)} (b as rebuilt for that term, against the estimate).{p_end}
+{cmd:r(placebo)} (matrix), {cmd:r(trend_*)}, {cmd:r(trend_flag)}, {cmd:r(growth_*)} and
+{cmd:r(cl_*)}. The joint-growth test: {cmd:r(growth_a_slope)} {cmd:r(growth_a_se)}
+{cmd:r(growth_a_z)} {cmd:r(growth_a_p)} and the same for {cmd:growth_nde_}; {cmd:r(growth_flag)}
+(both p < 0.05); {cmd:r(growth_dir)} (+1 upward, -1 downward predicted b bias);
+{cmd:r(growth_ne)} event times used; {cmd:r(growth_G)} clusters; the growth rates
+{cmd:r(growth_a_rate)} {cmd:r(growth_nde_rate)} (slope over |profile mean|); and
+{cmd:r(growth_esdiff)}, an internal check that the event-study slopes equal the
+profile slopes (about 1e-12); {cmd:r(growth_b_se)} (the SE of b used in the
+delta-method term), {cmd:r(growth_nde_se_fixed)}, {cmd:r(growth_nde_bcov)} and
+{cmd:r(growth_bdiff)} (b as rebuilt for that term, against the estimate).{p_end}
 
 
 {marker remarks}{...}
@@ -448,8 +448,8 @@ delta-method term), {cmd:r(d4_nde_se_fixed)}, {cmd:r(d4_nde_bcov)} and
 {p2line}
 {p2col:mediator shifts only in level}signal flag; report "not identified"{p_end}
 {p2col:anticipation}{cmd:med2s_diag} anticipation check (weak for M only); {cmd:anticipation()}, set generously{p_end}
-{p2col:unit-specific trends in M}{cmd:med2s_diag} trend (D1); report as a limitation{p_end}
-{p2col:direct effect and shift both growing}{cmd:med2s_diag} trend (D4 joint-growth flag); report as a limitation{p_end}
+{p2col:unit-specific trends in M}{cmd:med2s_diag} unit-trend test; report as a limitation{p_end}
+{p2col:direct effect and shift both growing}{cmd:med2s_diag} joint-growth test; report as a limitation{p_end}
 {p2col:treatment-induced M-Y confounding}undetectable; {cmd:med2s_sens}{p_end}
 {p2col:clustering below assignment}by design; {cmd:cluster()} at the assignment level{p_end}
 {p2col:few or unequal clusters}report G; bootstrap signal bound below ~100; anticipation check liberal{p_end}
@@ -467,11 +467,11 @@ reload after replacing files, type {cmd:discard}.
 release. It equals the last internal build (dev 4.3) plus: the
 identification screen and the singleton rule above (dev 4.x kept singletons;
 {opt keepsingletons} restores that); a fix to {cmd:r(sig_F)}, which dev 4.x
-returned as -t_d^2 when t_d < 0; and a fix to D4, which tagged each event
+returned as -t_d^2 when t_d < 0; and a fix to the joint-growth test, which tagged each event
 time on its first row in sort order, so an event time whose first row had been
 screened out was dropped. Earlier internal builds: dev 4.0 (first package build), dev
-4.1 (cluster-aware D1), dev 4.1.1 (string {cmd:cluster()} ids), dev 4.2 (D4
-becomes a test with corrected SEs), dev 4.3 (sampling error of b in the
+4.1 (cluster-aware unit-trend test), dev 4.1.1 (string {cmd:cluster()} ids), dev 4.2 (the joint-growth
+profiles become a test with corrected SEs), dev 4.3 (sampling error of b in the
 direct-effect slope's SE). Removed before 1.0.0: {cmd:bpath()} (always
 within), {cmd:cohort}, {cmd:diagnose}, {cmd:trim()}; in {cmd:med2s_diag}, the
 gate, ratio, cohort, permwin and negctrl tests.
