@@ -1,5 +1,6 @@
 *------------------------------------------------------------------------------
-* test_med2s.do  --  med2s 1.0.0 package test, REVISION r2 (2026-11-30)
+* test_med2s.do  --  med2s 1.1.0 package test, REVISION r3 (2026-12-14)
+*   r3  draws stamp 1.1.0; weights are tested in tests/test_med2s_weights.do
 *   r2  singleton screen (S); hand checks run with keepsingletons
 *
 * Self-contained: needs only this repository (did2s optional). Run from the
@@ -26,7 +27,7 @@
 clear all
 set more off
 version 16
-display as txt "test_med2s.do r2"
+display as txt "test_med2s.do r3"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -405,7 +406,7 @@ _t "W med2s_ci: 50 valid reps, identical with the same seed" (`nv' == 50 & `lo1'
 preserve
 use `dr1', clear
 local rev : char _dta[med2s_rev]
-_t "W draws file has 50 reps and is stamped 1.0.0" (_N == 50 & "`rev'" == "1.0.0")
+_t "W draws file has 50 reps and is stamped 1.1.0" (_N == 50 & "`rev'" == "1.1.0")
 restore
 capture noisily med2s_report `dr1'
 _t "W med2s_report runs" (_rc == 0)

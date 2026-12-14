@@ -15,8 +15,8 @@ d Author: Ted Matherly, University of Oklahoma
 d Support: https://github.com/jemather/med2s
 d License: MIT
 d
-d Version 1.0.0, 30 November 2026. Requires Stata 16 or later.
-d Distribution-Date: 20261130
+d Version 1.1.0, 14 December 2026. Requires Stata 16 or later.
+d Distribution-Date: 20261214
 d
 d Example data: net get med2s  (med2s_example.csv, example.do, make_example.do)
 f med2s.ado
@@ -34,6 +34,7 @@ f _med2s_pmom.ado
 f _med2s_pseudotreat.ado
 f _med2s_sens_core.ado
 f _med2s_sigse.ado
+f _med2s_wcheck.ado
 f med2s.mata
 f med2s.sthlp
 f med2s_ci.sthlp

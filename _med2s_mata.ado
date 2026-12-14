@@ -1,4 +1,7 @@
-*! _med2s_mata 1.0.0  2026-12-01  med2s package
+*! _med2s_mata 1.1.0  2026-12-14  med2s package
+*  1.1.0  expects med2s.mata "1.1.0-2" (_med2s_fs(), _med2s_att() and
+*         _med2s_growthes() take a weight variable; "1.1.0-1", the first
+*         1.1.0 build, had _med2s_fs() only and is reloaded).
 *  1.0.0  expects med2s.mata "1.0.0-2" (adds _med2s_flag_unid and
 *         _med2s_peel_single; _med2s_d4es renamed _med2s_growthes). A session
 *         still holding an older med2s Mata, including the first 1.0.0 build,
@@ -11,7 +14,7 @@
 *  when the function is undefined. (Do not use `mata which' for this: it is
 *  unreliable for session-defined functions.)
 program define _med2s_mata
-    local want "1.0.0-2"
+    local want "1.1.0-2"
     local mv ""
     capture mata: st_local("mv", _med2s_mata_ver())
     if (_rc | "`mv'" != "`want'") {

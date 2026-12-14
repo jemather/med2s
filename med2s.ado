@@ -1,4 +1,13 @@
-*! med2s 1.0.0  2026-11-30  did2s-based mediation for staggered-adoption DiD
+*! med2s 1.1.0  2026-12-14  did2s-based mediation for staggered-adoption DiD
+*  1.1.0  Weights: [pweight|aweight], treated alike. They must be constant
+*         within each unit (unitvar(), default the first absorb() term) and
+*         nonnegative; units with weight 0 are left out. Every first stage is
+*         weighted least squares on the untreated rows; Total, a and the
+*         placebo readouts are weighted means; the b-path moments and the
+*         signal test are weighted (see _med2s_pmom, _med2s_sigse). With all
+*         weights equal the results equal the unweighted ones. Returns
+*         r(wtype), r(wexp). Counts (N, ntreat, pl_n) stay row counts.
+*         The weight rules live in _med2s_wcheck (shared with med2s_diag).
 *  1.0.0  First public release (= internal dev 4.3 plus the following).
 *         Identification screen: treated and pseudo-treated rows whose
 *         counterfactual the untreated rows do not identify are dropped by
@@ -56,7 +65,7 @@
 *   Adjusted quantities have no naive SE; inference is med2s_ci.
 *------------------------------------------------------------------------------
 program define med2s, rclass sortpreserve
-    syntax [if] [in], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
         ABSorb(varlist numeric) TREATment(varname) [ CLUSTER(varname) ///
         X(varlist numeric) VERSION(string) BPATH(string) ///
         ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) MINSIGNAL(real 0) ///
@@ -110,6 +119,16 @@ program define med2s, rclass sortpreserve
         exit 198
     }
 
+    *-> weights (1.1.0): nonnegative, constant within unit; weight-0 units out
+    local wt ""
+    local wopt ""
+    if ("`weight'" != "") {
+        tempvar wv
+        _med2s_wcheck, touse(`touse') unitvar(`unitvar') wexp(`"`exp'"') gen(`wv') cmd(med2s)
+        local wt "[aw=`wv']"
+        local wopt "wvar(`wv')"
+    }
+
     *-> anticipation(p): drop untreated rows within p periods before adoption
     *   from everything (both first stages and the estimation sample)
     local R_antic_n = 0
@@ -125,12 +144,12 @@ program define med2s, rclass sortpreserve
 
     *-> first stages
     tempvar uY uM est
-    med2s_firststage `outcome' if `touse', absorb(`absorb') treatment(`treatment') ///
+    med2s_firststage `outcome' if `touse' `wt', absorb(`absorb') treatment(`treatment') ///
         covars(`covars') gen(`uY') quietid `ksopt'
     local R_unid_n = r(nunid)
     local R_sing_n = r(nsingle)
     local R_sing_lost = r(nsingle_tr)
-    med2s_firststage `mediator' if `touse', absorb(`absorb') treatment(`treatment') ///
+    med2s_firststage `mediator' if `touse' `wt', absorb(`absorb') treatment(`treatment') ///
         covars(`covarsm') gen(`uM') quietid `ksopt'
     local R_unid_n = max(`R_unid_n', r(nunid))
     local R_sing_n = max(`R_sing_n', r(nsingle))
@@ -144,7 +163,7 @@ program define med2s, rclass sortpreserve
 
     _med2s_core if `est', usey(`uY') umed(`uM') medlev(`mediator') ///
         treatment(`treatment') unitvar(`unitvar') cluster(`cluster') x(`x') ///
-        version(`version') `lean'
+        version(`version') `lean' `wopt'
 
     local rnames total total_se a a_raw composition b_dev b_dev_se b_lev b_lev_se ///
         dev_nie dev_nde dev_nie_se dev_nde_se lev_nie lev_nde lev_nie_se lev_nde_se ntreat
@@ -178,12 +197,12 @@ program define med2s, rclass sortpreserve
             display as error "adjust(placebo): no pseudo-treated rows (check adjgap/adjk against pre-periods)"
             exit 2000
         }
-        med2s_firststage `outcome' if `touse' & `treatment'==0, absorb(`absorb') ///
+        med2s_firststage `outcome' if `touse' & `treatment'==0 `wt', absorb(`absorb') ///
             treatment(`Dp') covars(`covars') gen(`uYp') quietid `ksopt'
         local R_pl_unid_n = r(nunid)
         local R_pl_sing_n = r(nsingle)
         local R_pl_sing_lost = r(nsingle_tr)
-        med2s_firststage `mediator' if `touse' & `treatment'==0, absorb(`absorb') ///
+        med2s_firststage `mediator' if `touse' & `treatment'==0 `wt', absorb(`absorb') ///
             treatment(`Dp') covars(`covarsm') gen(`uMp') quietid `ksopt'
         local R_pl_unid_n = max(`R_pl_unid_n', r(nunid))
         local R_pl_sing_n = max(`R_pl_sing_n', r(nsingle))
@@ -195,15 +214,15 @@ program define med2s, rclass sortpreserve
         local leanopt ""
         if (`islean') local leanopt lean nose
         _med2s_pmom if `trrows', uy(`uY') um(`uM') unitvar(`unitvar') ///
-            x(`x') `leanopt' genrm(`rm1')
+            x(`x') `leanopt' genrm(`rm1') `wopt'
         local Tc = r(cov)
         local Tv = r(var)
-        local Tdf = r(n) - r(q)
+        local Tdf = r(df)
         _med2s_pmom if `plrows', uy(`uYp') um(`uMp') unitvar(`unitvar') ///
-            x(`x') cluster(`cluster') `leanopt' genrm(`rm0')
+            x(`x') cluster(`cluster') `leanopt' genrm(`rm0') `wopt'
         local Pc = r(cov)
         local Pv = r(var)
-        local Pdf = r(n) - r(q)
+        local Pdf = r(df)
         local R_mom_c1 = `Tc'
         local R_mom_v1 = `Tv'
         local R_mom_c0 = `Pc'
@@ -220,23 +239,23 @@ program define med2s, rclass sortpreserve
         qui count if `plrows'
         local R_pl_n = r(N)
         if (!`islean') {
-            qui summarize `uYp' if `plrows'
+            qui summarize `uYp' if `plrows' `wt'
             local R_pl_total = r(mean)
-            qui summarize `uMp' if `plrows'
+            qui summarize `uMp' if `plrows' `wt'
             local plm1 = r(mean)
-            qui summarize `uMp' if `estp' & `Dp'==0
+            qui summarize `uMp' if `estp' & `Dp'==0 `wt'
             local R_pl_a = `plm1' - r(mean)
             qui egen long `tix' = group(`timevar') if `touse'
             qui by `unitvar', sort: egen long `aix' = min(cond(`touse' & `treatment'==1, `tix', .))
             qui by `unitvar': egen long `npreR' = total(`est' & `treatment'==0)
             qui by `unitvar': egen long `npreP' = total(`estp' & `Dp'==0)
-            qui summarize `aix' if `trrows'
+            qui summarize `aix' if `trrows' `wt'
             local R_real_adopt_idx = r(mean)
-            qui summarize `aix' if `plrows'
+            qui summarize `aix' if `plrows' `wt'
             local R_pl_adopt_idx = r(mean)
-            qui summarize `npreR' if `trrows'
+            qui summarize `npreR' if `trrows' `wt'
             local R_real_npre = r(mean)
-            qui summarize `npreP' if `plrows'
+            qui summarize `npreP' if `plrows' `wt'
             local R_pl_npre = r(mean)
         }
 
@@ -246,7 +265,7 @@ program define med2s, rclass sortpreserve
             local clv "`cluster'"
             if ("`clv'" == "") local clv `unitvar'
             _med2s_sigse, r1(`rm1') r0(`rm0') rows1(`trrows') rows0(`plrows') ///
-                df1(`Tdf') df0(`Pdf') clvar(`clv')
+                df1(`Tdf') df0(`Pdf') clvar(`clv') `wopt'
             local R_sig_se = r(se)
             local R_sig_G  = r(G)
             if (`R_sig_se' < . & `R_sig_se' > 0) {
@@ -278,11 +297,12 @@ program define med2s, rclass sortpreserve
     if (`show') {
         local vlev = inlist("`version'", "levels", "both")
         display as txt _n "{hline 76}"
-        display as txt "med2s 1.0.0: did2s-based mediation, staggered adoption"
+        display as txt "med2s 1.1.0: did2s-based mediation, staggered adoption"
         display as txt "  outcome `outcome'   mediator `mediator'   treatment `treatment'   absorb(`absorb')"
         if ("`adjust'" == "placebo") display as txt "  b-path: within, placebo-adjusted (gap `adjgap', k `adjk')" _c
         else display as txt "  b-path: within, UNADJUSTED" _c
         display as txt "   N = " as res `Nest' as txt ", treated rows " as res `R_ntreat'
+        if ("`weight'" != "") display as txt "  weights: [`weight' `exp'], constant within `unitvar'"
         if (`anticipation' > 0) display as txt "  anticipation(`anticipation'): " as res `R_antic_n' ///
             as txt " untreated row(s) before adoption excluded; placebo gap counted from that window"
         if (`R_sing_n' > 0) {
@@ -390,6 +410,8 @@ program define med2s, rclass sortpreserve
     return scalar minsignal     = `minsignal'
     return scalar adjgap        = `adjgap'
     return scalar adjk          = `adjk'
+    return local wtype   "`weight'"
+    return local wexp    `"`exp'"'
     return local adjust  "`adjust'"
     return local version "`version'"
     return local cmd     "med2s"

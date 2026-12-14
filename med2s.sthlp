@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.0  30nov2026}{...}
+{* *! version 1.1.0  14dec2026}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
 {viewerjumpto "Syntax" "med2s##syntax"}{...}
 {viewerjumpto "Description" "med2s##description"}{...}
@@ -7,6 +7,7 @@
 {viewerjumpto "Identification" "med2s##identification"}{...}
 {viewerjumpto "Anticipation" "med2s##anticipation"}{...}
 {viewerjumpto "Inference and clustering" "med2s##inference"}{...}
+{viewerjumpto "Weights" "med2s##weights"}{...}
 {viewerjumpto "The signal flag" "med2s##signal"}{...}
 {viewerjumpto "Diagnostics" "med2s##diag"}{...}
 {viewerjumpto "Sensitivity" "med2s##sens"}{...}
@@ -29,7 +30,7 @@ first stage
 {pstd}Point estimates
 
 {p 8 15 2}
-{cmd:med2s} {ifin}{cmd:,}
+{cmd:med2s} {ifin} {weight}{cmd:,}
 {opth out:come(varname)} {opth med:iator(varname)}
 {opth abs:orb(varlist)} {opth treat:ment(varname)}
 [{it:options}]
@@ -37,7 +38,7 @@ first stage
 {pstd}Cluster-bootstrap inference (what to report)
 
 {p 8 15 2}
-{cmd:med2s_ci} {ifin}{cmd:,}
+{cmd:med2s_ci} {ifin} {weight}{cmd:,}
 {opt out:come()} {opt med:iator()} {opt abs:orb()} {opt treat:ment()}
 {opth cluster(varname)}
 [{it:options} {opt reps(#)} {opt seed(#)} {opt lev:el(#)} {opt dots(#)}
@@ -46,7 +47,7 @@ first stage
 {pstd}Diagnostics
 
 {p 8 15 2}
-{cmd:med2s_diag} {ifin}{cmd:,}
+{cmd:med2s_diag} {ifin} {weight}{cmd:,}
 {opt out:come()} {opt med:iator()} {opt abs:orb()} {opt treat:ment()}
 {opt cluster()}
 [{opt tests(list)} {opt gap(numlist)} {opt k(numlist)} {opt antk(#)}
@@ -87,6 +88,9 @@ first stage
 {synopt:{opt lean}}skip readouts the bootstrap does not collect (speed only){p_end}
 {synopt:{opt keepsing:letons}}keep singleton fixed effects in the first stages (dropped by default){p_end}
 {synoptline}
+{p 4 6 2}
+{cmd:pweight}s and {cmd:aweight}s are allowed with {cmd:med2s}, {cmd:med2s_ci} and {cmd:med2s_diag};
+they must be constant within each unit. See {help med2s##weights:Weights}.{p_end}
 
 
 {marker description}{...}
@@ -260,6 +264,50 @@ clusters, mostly in the NDE. Report the number of clusters;
 {cmd:med2s_diag, tests(clusters)} counts them.
 
 
+{marker weights}{...}
+{title:Weights}
+
+{pstd}
+{cmd:med2s}, {cmd:med2s_ci} and {cmd:med2s_diag} accept {cmd:pweight}s and {cmd:aweight}s, which
+are treated alike. A typical use is population weights on state-level data. The
+weights change what is estimated: Total, a, NIE and NDE become weighted averages
+over the treated rows, so with population weights they describe the average
+person rather than the average state.
+
+{pstd}
+Weights must be nonnegative and constant within each unit ({opt unitvar()},
+by default the first {cmd:absorb()} term); {cmd:med2s} stops with an error
+otherwise. A weight that moved after adoption could itself respond to
+treatment, so use a fixed value for each unit, such as its population in a
+pre-period or base year. Units with weight 0 are left out. {cmd:fweight}s are
+not allowed.
+
+{pstd}
+Where the weights enter: every first stage, including the placebo refit, is
+weighted least squares on the untreated rows. Total, a and the placebo
+readouts are weighted means. The within-unit moments use weighted unit means
+and weighted sums, divided by sum(w) minus the sum of the unit weights (n
+minus the number of units when unweighted). With integer weights, every point
+estimate and moment equals the unweighted estimate on the panel in which each
+unit is copied w times. The signal SE uses the weighted influence of each row,
+summed within clusters. {cmd:med2s_ci} resamples clusters, and each row keeps
+its weight. With all weights equal, the results are identical to the
+unweighted ones.
+
+{pstd}
+The counts {cmd:r(N)}, {cmd:r(ntreat)} and {cmd:r(pl_n)} stay row counts. The
+simulation evidence quoted in this help file, including the small-cluster
+rates of the signal flag, comes from unweighted panels.
+{cmd:med2s_diag} accepts the same weights. The anticipation ATTs are weighted
+means of the weighted first-stage residuals, with did2s's weighted
+first-stage-corrected SE; the placebo grid re-runs {cmd:med2s} with the
+weights; the joint-growth profiles are weighted means and their SEs carry the
+weights. The unit-trend statistic still counts each unit once, because it asks
+whether units have their own trends and its size was checked that way; its
+trend slope and correlation are weighted. The effective number of clusters
+uses each cluster's share of the total weight.
+
+
 {marker signal}{...}
 {title:The signal flag}
 
@@ -421,6 +469,7 @@ signal share, breakdown share) across mediators.
 {synopt:{cmd:r(sing_n)} {cmd:r(sing_lost)}}untreated singleton rows dropped; treated rows that lost their counterfactual with them{p_end}
 {synopt:{cmd:r(pl_sing_n)} {cmd:r(pl_sing_lost)}}the same in the placebo refit (placebo rows lost){p_end}
 {synopt:{cmd:r(adjust)} {cmd:r(version)}}options used{p_end}
+{synopt:{cmd:r(wtype)} {cmd:r(wexp)}}weight type and expression (empty when unweighted){p_end}
 
 {pstd}{cmd:med2s_ci} stores each quantity {it:s} with {cmd:r(}{it:s}{cmd:_bse)},
 {cmd:r(}{it:s}{cmd:_lo)}, {cmd:r(}{it:s}{cmd:_hi)} and {cmd:r(}{it:s}{cmd:_nv)},

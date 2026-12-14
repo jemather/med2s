@@ -1,6 +1,19 @@
 *------------------------------------------------------------------------------
-* med2s.mata  --  med2s package 1.0.0 (2026-12-01)
+* med2s.mata  --  med2s package 1.1.0 (2026-12-14)
 *
+* 1.1.0 (version string "1.1.0-2")  Weights in med2s_diag: _med2s_att() and
+*      _med2s_growthes() take a weight variable name (wname, "" =
+*      unweighted). Weighted, the second stage is weighted least squares
+*      (ATT = weighted mean residual over the pseudo-treated rows; event-time
+*      profile = weighted mean residual per event time) and the bread is
+*      (X2'W X2)^-1; the scores of _med2s_hdfe_V/_S already carried s.w.
+*      This is did2s's weighted first-stage-corrected VCV. Unweighted
+*      arithmetic is unchanged (separate branch).
+* 1.1.0  Weights: _med2s_fs() takes a weight variable name (wname) and passes
+*      it to _med2s_setup(), whose weighted normal equations were already in
+*      the did2s code but unused. Version string "1.1.0-1". The
+*      identification screen stays unweighted: positive weights do not change
+*      the row space of the untreated design.
 * 1.0.0  First public release (2026-12-01 build: _med2s_d4es renamed
 *      _med2s_growthes, version string "1.0.0-2"). Singleton screen: _med2s_peel_single() drops,
 *      to a fixed point, untreated rows whose level in any absorb() dimension
@@ -69,7 +82,7 @@ mata:
 
   string scalar _med2s_mata_ver()
   {
-    return("1.0.0-2")
+    return("1.1.0-2")
   }
 
   struct _med2s_prob {
@@ -359,11 +372,13 @@ mata:
     return(s)
   }
 
-  /* med2s wrapper: first-stage residual only (the struct is discarded). */
-  void _med2s_fs(string scalar yname, string scalar qnames, string scalar fenames, string scalar treatname, string scalar tousename, real scalar tol, real scalar maxiter, string scalar adjname)
+  /* med2s wrapper: first-stage residual only (the struct is discarded).
+     1.1.0: wname = weight variable ("" = unweighted); the untreated rows
+     are fitted by weighted least squares, X0'W X0 b = X0'W y. */
+  void _med2s_fs(string scalar yname, string scalar qnames, string scalar fenames, string scalar treatname, string scalar tousename, string scalar wname, real scalar tol, real scalar maxiter, string scalar adjname)
   {
     struct _med2s_prob scalar s
-    s = _med2s_setup(yname, qnames, fenames, treatname, tousename, "", tol, maxiter, adjname)
+    s = _med2s_setup(yname, qnames, fenames, treatname, tousename, wname, tol, maxiter, adjname)
   }
 
   /* 1.0.0: identification screen. A treated row's counterfactual x_i'beta
@@ -496,18 +511,23 @@ mata:
   /* Placebo ATT: did2s with second stage = the (pseudo-)treatment dummy alone.
      b = mean of the first-stage residual over treated rows; se from the
      first-stage-corrected cluster VCV. Returns (b, se, G, rmax). */
-  real rowvector _med2s_att(string scalar yname, string scalar qnames, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, real scalar tol, real scalar maxiter, string scalar adjname)
+  real rowvector _med2s_att(string scalar yname, string scalar qnames, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, string scalar wname, real scalar tol, real scalar maxiter, string scalar adjname)
   {
     struct _med2s_prob scalar s
     real colvector u, u2, clv, D
     real matrix V
     real scalar b
 
-    s = _med2s_setup(yname, qnames, fenames, treatname, tousename, "", tol, maxiter, adjname)
+    s = _med2s_setup(yname, qnames, fenames, treatname, tousename, wname, tol, maxiter, adjname)
     u   = st_data(., adjname, tousename)
     clv = st_data(., clname, tousename)
     D   = s.treat
-    b   = cross(D, u) / cross(D, D)
+    if (wname == "") {
+      b = cross(D, u) / cross(D, D)
+    }
+    else {
+      b = cross(D, s.w, u) / cross(D, s.w, D)
+    }
     u2  = u - b * D
     V   = _med2s_hdfe_V(s, D, u2, clv, tol, maxiter)
     return((b, sqrt(V[1, 1]), rows(uniqrows(clv)), s.rmax))
@@ -533,16 +553,16 @@ mata:
               nde_se_fixed, b_se, nde_bcov)
      where nde_bcov = sum_g gn_g * psib_g (so nde_se^2 = nde_se_fixed^2
      + s_A^2 b_se^2 - 2 s_A nde_bcov). */
-  real rowvector _med2s_growthes(string scalar yname, string scalar mname, string scalar qy, string scalar qm, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, string scalar etname, real scalar b, real scalar tol, real scalar maxiter, string scalar adjy, string scalar adjm, string scalar psibname)
+  real rowvector _med2s_growthes(string scalar yname, string scalar mname, string scalar qy, string scalar qm, string scalar fenames, string scalar treatname, string scalar tousename, string scalar clname, string scalar etname, string scalar wname, real scalar b, real scalar tol, real scalar maxiter, string scalar adjy, string scalar adjm, string scalar psibname)
   {
     struct _med2s_prob scalar sy, sm
     real colvector uy, um, et, lev, clv, p, w, bw, betay, betam, u2y, u2m, ga, gn, psib, pb, gnf
     real matrix X2, bread, SY, SM, info, AY, AM, AN
     real scalar N, K, k, G, g, rmax, sa, sn, bse, bcov
 
-    sy = _med2s_setup(yname, qy, fenames, treatname, tousename, "", tol, maxiter, adjy)
+    sy = _med2s_setup(yname, qy, fenames, treatname, tousename, wname, tol, maxiter, adjy)
     rmax = sy.rmax
-    sm = _med2s_setup(mname, qm, fenames, treatname, tousename, "", tol, maxiter, adjm)
+    sm = _med2s_setup(mname, qm, fenames, treatname, tousename, wname, tol, maxiter, adjm)
     if (sm.rmax > rmax) {
       rmax = sm.rmax
     }
@@ -559,9 +579,16 @@ mata:
     for (k = 1; k <= K; k++) {
       X2[., k] = (et :== lev[k])
     }
-    bread = invsym(cross(X2, X2))
-    betay = bread * cross(X2, uy)
-    betam = bread * cross(X2, um)
+    if (wname == "") {
+      bread = invsym(cross(X2, X2))
+      betay = bread * cross(X2, uy)
+      betam = bread * cross(X2, um)
+    }
+    else {
+      bread = invsym(cross(X2, sy.w, X2))
+      betay = bread * cross(X2, sy.w, uy)
+      betam = bread * cross(X2, sy.w, um)
+    }
     u2y = uy - X2 * betay
     u2m = um - X2 * betam
     SY = _med2s_hdfe_S(sy, X2, u2y, tol, maxiter)

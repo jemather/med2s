@@ -76,6 +76,7 @@ nav:
       - How it works: guide/how-it-works.md
       - Workflow and design choices: guide/workflow.md
       - Inference and clustering: guide/inference.md
+      - Weights: guide/weights.md
       - Diagnostics: guide/diagnostics.md
       - Sensitivity: guide/sensitivity.md
       - Reporting results: guide/reporting.md

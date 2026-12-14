@@ -1,4 +1,8 @@
-*! med2s_firststage 1.0.0  2026-11-30  med2s package
+*! med2s_firststage 1.1.0  2026-12-14  med2s package
+*  1.1.0  weights: [pweight|aweight] (treated alike). The untreated rows are
+*         fitted by weighted least squares; rows with weight 0 are left out,
+*         negative weights are an error. The screens are unchanged (they
+*         depend only on which rows are present). Returns r(wtype), r(wexp).
 *  1.0.0  identification screen: treated rows whose counterfactual the
 *         untreated rows do not identify (unit and period in different
 *         connected components of the untreated sample, or more generally a
@@ -20,7 +24,7 @@
 *  Unchanged from med2s.do r3.8 except that the Mata is the package's own
 *  vendored copy (med2s.mata) rather than did2s.ado's.
 program define med2s_firststage, rclass
-    syntax varname(numeric) [if] [in], ABSorb(varlist numeric) TREATment(varname) ///
+    syntax varname(numeric) [if] [in] [pweight aweight], ABSorb(varlist numeric) TREATment(varname) ///
         GEN(name) [COVars(varlist fv) SAMPLEvar(varname) ///
         TOLerance(real 1e-12) MAXITer(integer 2000) KEEPNOid KEEPSINGletons QUIETID]
 
@@ -39,6 +43,19 @@ program define med2s_firststage, rclass
     if ("`covars'" != "") {
         fvrevar `covars', list
         markout `touse' `r(varlist)'
+    }
+
+    local wv ""
+    if ("`weight'" != "") {
+        tempvar wv
+        qui gen double `wv' `exp' if `touse'
+        markout `touse' `wv'
+        qui count if `touse' & `wv' < 0
+        if (r(N) > 0) {
+            display as error "med2s_firststage: weights must be nonnegative"
+            exit 402
+        }
+        qui replace `touse' = 0 if `wv' == 0
     }
 
     qui count if `touse'
@@ -141,7 +158,7 @@ program define med2s_firststage, rclass
     }
 
     qui gen double `gen' = .
-    mata: _med2s_fs("`varlist'", "`Qvars'", "`absorb'", "`treatment'", "`touse'", `tolerance', `maxiter', "`gen'")
+    mata: _med2s_fs("`varlist'", "`Qvars'", "`absorb'", "`treatment'", "`touse'", "`wv'", `tolerance', `maxiter', "`gen'")
 
     local ncovar : word count `Qvars'
     return scalar nkept  = `nkept'
@@ -152,6 +169,8 @@ program define med2s_firststage, rclass
     return scalar niter  = `iter'
     return scalar ncovar = `ncovar'
     return scalar rmax   = scalar(__med2s_rmax)
+    return local wtype "`weight'"
+    return local wexp  `"`exp'"'
     capture scalar drop __med2s_rmax
 
     if (return(rmax) > `tolerance') {

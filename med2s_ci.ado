@@ -1,4 +1,9 @@
-*! med2s_ci 1.0.0  2026-11-30  med2s package
+*! med2s_ci 1.1.0  2026-12-14  med2s package
+*  1.1.0  [pweight|aweight] (see med2s): passed to the point estimate and to
+*         every replicate; draws record _dta[med2s_wtype], _dta[med2s_wexp].
+*         Draws files are stamped med2s_rev "1.1.0". Fix: a quoted saving()
+*         filename (needed for paths with spaces) failed with r(111) after
+*         the reps had run (the test of the file name lacked compound quotes).
 *  1.0.0  first public release. keepsingletons passed through (singletons
 *         are dropped by default; see med2s); draws record it in
 *         _dta[med2s_singletons]. Draws files are stamped med2s_rev "1.0.0".
@@ -13,7 +18,7 @@
 *        version(dev|levels|both) reps(1000) seed() level(95) dots(10)
 *        saving(file[, replace]) nolean]
 program define med2s_ci, rclass
-    syntax [if] [in], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [X(varlist numeric) VERSION(string) BPATH(string) UNITvar(varname numeric) ///
          TIMEvar(varname numeric) ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) ///
@@ -21,6 +26,9 @@ program define med2s_ci, rclass
          REPS(integer 1000) SEED(integer 0) LEVel(real 95) DOTS(integer 10) ///
          SAVing(string asis) NOLEAN ANTicipation(integer 0) KEEPSINGletons]
 
+    * keep the weight: the syntax call that parses saving() resets them
+    local weight_ `"`weight'"'
+    local exp_ `"`exp'"'
     _med2s_parsesig `"`sigcrit'"'
     local sigc = r(c)
     local savefile ""
@@ -32,11 +40,13 @@ program define med2s_ci, rclass
         if ("`savereplace'" == "") {
             capture confirm new file `savefile'
             if (_rc) {
-                display as error "saving(): file `savefile' already exists (use saving(`savefile', replace))"
+                display as error `"saving(): file `savefile' already exists (use saving(`savefile', replace))"'
                 exit 602
             }
         }
     }
+    local weight `"`weight_'"'
+    local exp `"`exp_'"'
 
     if (!inlist(lower("`bpath'"), "", "within")) {
         display as error "bpath() was removed: the b-path is always within-unit."
@@ -62,8 +72,15 @@ program define med2s_ci, rclass
     mark `touse' `if' `in'
     markout `touse' `outcome' `mediator' `treatment' `absorb' `x'
     markout `touse' `cluster', strok
+    local wpass ""
+    if ("`weight'" != "") {
+        tempvar wv
+        qui gen double `wv' `exp'
+        markout `touse' `wv'
+        local wpass "[`weight'=`wv']"
+    }
 
-    med2s if `touse', outcome(`outcome') mediator(`mediator') ///
+    med2s if `touse' `wpass', outcome(`outcome') mediator(`mediator') ///
         absorb(`absorb') treatment(`treatment') cluster(`cluster') `passopts' quietly
 
     local stats total a b_dev dev_nde dev_nie
@@ -97,7 +114,7 @@ program define med2s_ci, rclass
         tempfile simdraws
         simulate `statlist', reps(`reps') dots(`dots') nolegend ///
             saving(`simdraws', double): ///
-            med2s_bs, outcome(`outcome') mediator(`mediator') ///
+            med2s_bs `wpass', outcome(`outcome') mediator(`mediator') ///
             absorb(`absorb') treatment(`treatment') cluster(`cluster') `passopts' `nolean'
         qui use `simdraws', clear
 
@@ -107,7 +124,8 @@ program define med2s_ci, rclass
         local nvalid = r(N)
 
         display as txt _n "{hline 84}"
-        display as txt "med2s 1.0.0 -- cluster bootstrap (`nvalid' of `reps' reps ran, `level'% percentile CI, adjust `adjust')"
+        display as txt "med2s 1.1.0 -- cluster bootstrap (`nvalid' of `reps' reps ran, `level'% percentile CI, adjust `adjust')"
+        if ("`weight'" != "") display as txt "weights: [`weight' `exp'], constant within unit"
         display as txt "{hline 84}"
         display as txt %-28s "quantity" %11s "estimate" %11s "boot SE" %11s "CI low" %11s "CI high" %7s "valid"
         foreach s of local stats {
@@ -196,7 +214,7 @@ program define med2s_ci, rclass
             qui count if !missing(`s')
             return scalar `s'_nv = r(N)
         }
-        if ("`savefile'" != "") {
+        if (`"`savefile'"' != "") {
             capture drop `db'
             qui gen long rep = _n
             foreach s in `stats' `momstats' lowsignal {
@@ -207,7 +225,9 @@ program define med2s_ci, rclass
                     qui gen double pe_`s' = `pe_`s''
                 }
             }
-            char _dta[med2s_rev]    "1.0.0"
+            char _dta[med2s_rev]    "1.1.0"
+            char _dta[med2s_wtype]  "`weight'"
+            char _dta[med2s_wexp]   `"`exp'"'
             char _dta[med2s_adjust] "`adjust'"
             char _dta[med2s_bpath]  "within"
             char _dta[med2s_reps]   "`reps'"
@@ -227,7 +247,7 @@ program define med2s_ci, rclass
             char _dta[med2s_singletons] "`skchar'"
             char _dta[med2s_call]   "outcome(`outcome') mediator(`mediator') absorb(`absorb') treatment(`treatment') cluster(`cluster') adjust(`adjust') adjgap(`adjgap') adjk(`adjk') anticipation(`anticipation') minsignal(`minsignal') sigcrit(`sigc') version(`version')"
             qui save `savefile', `savereplace'
-            display as txt "bootstrap draws saved to `savefile'"
+            display as txt `"bootstrap draws saved to `savefile'"'
         }
     restore
 end

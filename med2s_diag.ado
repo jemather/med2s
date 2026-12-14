@@ -1,5 +1,20 @@
-*! med2s_diag 1.0.0  2026-12-01  med2s package
+*! med2s_diag 1.1.0  2026-12-14  med2s package
 *
+* 1.1.0  Weights: [pweight|aweight], with med2s's rules (_med2s_wcheck:
+*      nonnegative, constant within unit, weight-0 units out).
+*      - anticipation: did2s with weights (weighted first stage; ATT = weighted
+*        mean residual; corrected SE with the weights), _med2s_att.
+*      - placebo grid: med2s with the weights.
+*      - unit-trend test: residuals from the weighted first stage; the F / t
+*        statistic still counts each unit once (it tests whether units have
+*        their own trends; its size was validated unweighted). The trend
+*        slope (beta) and correlation are weighted by the unit weights.
+*      - joint-growth test: profiles are weighted means per event time, the
+*        event-study SE is the weighted corrected one (_med2s_growthes), b's
+*        influence is weighted (_med2s_bpsi); the slope over event times
+*        still weights event times equally.
+*      - clusters: G counts clusters; effective G is 1/HHI of weight shares.
+*      Unweighted output is unchanged.
 * 1.0.0  First public release. Every first stage applies the singleton and
 *      identification screens of med2s_firststage (including the
 *      anticipation check's placebo first stage, _med2s_patt);
@@ -95,7 +110,7 @@
 * and the other simulation-era trend diagnostics (incl. early/late b).
 *------------------------------------------------------------------------------
 program define med2s_diag, rclass
-    syntax [if] [in], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [TESTS(string) UNITvar(varname numeric) TIMEvar(varname numeric) ///
          X(varlist numeric) COVars(varlist fv) COVARSM(varlist fv) ///
@@ -143,6 +158,14 @@ program define med2s_diag, rclass
         display as error "treatment `treatment' must be coded 0/1"
         exit 198
     }
+    local wt ""
+    local wopt ""
+    if ("`weight'" != "") {
+        tempvar wv
+        _med2s_wcheck, touse(`touse0') unitvar(`unitvar') wexp(`"`exp'"') gen(`wv') cmd(med2s_diag)
+        local wt "[aw=`wv']"
+        local wopt "wvar(`wv')"
+    }
     qui gen byte `touse' = `touse0'
     local antic_n = 0
     if (`anticipation' > 0) {
@@ -156,9 +179,10 @@ program define med2s_diag, rclass
         sigcrit(`sigcrit') `keepsingletons'
 
     display as txt _n "{hline 78}"
-    display as txt "med2s_diag 1.0.0 -- tests: `tests'"
+    display as txt "med2s_diag 1.1.0 -- tests: `tests'"
     display as txt "  outcome `outcome'   mediator `mediator'   cluster `cluster'" ///
         cond(`anticipation' > 0, "   anticipation(`anticipation'): `antic_n' rows excluded", "")
+    if ("`weight'" != "") display as txt "  weights: [`weight' `exp'], constant within `unitvar'"
     display as txt "{hline 78}"
 
     local want_ant : list posof "anticipation" in tests
@@ -185,7 +209,7 @@ program define med2s_diag, rclass
             local cvo covars(`covars')
             if ("`v'" == "a") local cvo covars(`covarsm')
             _med2s_patt `var' if `touse' & `treatment'==0, absorb(`absorb') ///
-                treatment(`Dp') cluster(`clnum') `cvo' `keepsingletons'
+                treatment(`Dp') cluster(`clnum') `cvo' `keepsingletons' `wopt'
             local ant_`v'    = r(b)
             local ant_`v'_se = r(se)
             local ant_`v'_z  = r(b)/r(se)
@@ -228,7 +252,7 @@ program define med2s_diag, rclass
         local nok = 0
         foreach g of local gap {
             foreach kk of local k {
-                capture med2s if `touse0', `mopts' adjust(placebo) adjgap(`g') adjk(`kk') quietly
+                capture med2s if `touse0' `wt', `mopts' adjust(placebo) adjgap(`g') adjk(`kk') quietly
                 if (_rc) {
                     matrix `P' = nullmat(`P') \ (`g', `kk', 0, ., ., ., ., ., ., ., .)
                     continue
@@ -270,16 +294,16 @@ program define med2s_diag, rclass
     *==========================================================================
     if (`want_tr') {
         tempvar uY uM est trrows urows ket
-        med2s_firststage `outcome' if `touse', absorb(`absorb') treatment(`treatment') ///
+        med2s_firststage `outcome' if `touse' `wt', absorb(`absorb') treatment(`treatment') ///
             covars(`covars') gen(`uY') quietid `keepsingletons'
-        med2s_firststage `mediator' if `touse', absorb(`absorb') treatment(`treatment') ///
+        med2s_firststage `mediator' if `touse' `wt', absorb(`absorb') treatment(`treatment') ///
             covars(`covarsm') gen(`uM') quietid `keepsingletons'
         qui gen byte `est'    = `touse' & !missing(`uY') & !missing(`uM')
         qui gen byte `trrows' = `est' & `treatment' == 1
         qui gen byte `urows'  = `est' & `treatment' == 0
 
         _med2s_trend if `urows', uy(`uY') um(`uM') unitvar(`unitvar') timevar(`timevar') ///
-            cluster(`clnum')
+            cluster(`clnum') `wopt'
         foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
             trend_corr trend_slope trend_nunits trend_ref trend_G trend_m_t trend_y_t {
             local `s' = r(`s')
@@ -287,11 +311,11 @@ program define med2s_diag, rclass
         local trend_flag = (`trend_m_p' < 0.05)
 
         * headline adjusted b for the joint-growth test (the estimator's own value)
-        quietly med2s if `touse0', `mopts' adjust(placebo) adjgap(`adjgap') adjk(`adjk') quietly
+        quietly med2s if `touse0' `wt', `mopts' adjust(placebo) adjgap(`adjgap') adjk(`adjk') quietly
         local b_adj = r(b_dev)
         _med2s_growth, uy(`uY') um(`uM') trrows(`trrows') urows(`urows') touse(`touse') ///
             treatment(`treatment') unitvar(`unitvar') timevar(`timevar') ///
-            badj(`b_adj') minsupp(`minsupp') genet(`ket')
+            badj(`b_adj') minsupp(`minsupp') genet(`ket') `wopt'
         foreach s in growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate growth_a_mean growth_nde_mean {
             local `s' = r(`s')
         }
@@ -306,12 +330,12 @@ program define med2s_diag, rclass
             _med2s_bpsi, outcome(`outcome') mediator(`mediator') absorb(`absorb') ///
                 treatment(`treatment') unitvar(`unitvar') timevar(`timevar') touse(`touse') ///
                 uy(`uY') um(`uM') x(`x') covars(`covars') covarsm(`covarsm') ///
-                anticipation(`anticipation') adjgap(`adjgap') adjk(`adjk') gen(`psib') `keepsingletons'
+                anticipation(`anticipation') adjgap(`adjgap') adjk(`adjk') gen(`psib') `keepsingletons' `wopt'
             local b_rep = r(b)
             local growth_bdiff = reldif(`b_rep', `b_adj')
             _med2s_growthse, yvar(`outcome') mvar(`mediator') est(`est') treatment(`treatment') ///
                 absorb(`absorb') cluster(`clnum') et(`ket') badj(`b_adj') ///
-                covars(`covars') covarsm(`covarsm') psib(`psib')
+                covars(`covars') covarsm(`covarsm') psib(`psib') `wopt'
             local es_a  = r(a_slope)
             local es_n  = r(nde_slope)
             local growth_a_se   = r(a_se)
@@ -386,13 +410,14 @@ program define med2s_diag, rclass
     * CLUSTERS
     *==========================================================================
     if (`want_cl') {
-        _med2s_clusters if `touse', cluster(`clnum') unitvar(`unitvar') treatment(`treatment')
+        _med2s_clusters if `touse', cluster(`clnum') unitvar(`unitvar') treatment(`treatment') `wopt'
         foreach s in G G_treated units G_eff hhi nested {
             local cl_`s' = r(`s')
         }
         display as txt _n "CLUSTERS (`cluster')"
         display as txt "  clusters G " as res `cl_G' as txt "   with treated rows " as res `cl_G_treated' ///
-            as txt "   units " as res `cl_units' as txt "   effective G (1/HHI of row shares) " ///
+            as txt "   units " as res `cl_units' as txt "   effective G (1/HHI of " ///
+            cond("`weight'" != "", "weight", "row") " shares) " ///
             as res %7.1f `cl_G_eff'
         if (!`cl_nested') display as error "  -> units are not nested in clusters: some unit appears in more than one cluster."
         display as txt "  Cluster at the level treatment is assigned: resampling below it gave NIE"
@@ -408,6 +433,8 @@ program define med2s_diag, rclass
     return scalar anticipation = `anticipation'
     return scalar antic_n = `antic_n'
     return local tests "`tests'"
+    return local wtype "`weight'"
+    return local wexp  `"`exp'"'
 end
 
 
@@ -419,9 +446,9 @@ end
 program define _med2s_patt, rclass
     syntax varname(numeric) [if], ABSorb(varlist numeric) TREATment(varname) ///
         CLUSTER(varname numeric) [COVars(varlist fv) TOLerance(real 1e-12) MAXITer(integer 2000) ///
-        KEEPSINGletons]
+        KEEPSINGletons WVAR(varname numeric)]
     marksample touse
-    markout `touse' `treatment' `absorb' `cluster'
+    markout `touse' `treatment' `absorb' `cluster' `wvar'
     if ("`covars'" != "") {
         fvrevar `covars', list
         markout `touse' `r(varlist)'
@@ -477,7 +504,7 @@ program define _med2s_patt, rclass
     if (`nunid' > 0) qui replace `touse' = 0 if `unid'
     qui gen double `adj' = .
     tempname R
-    mata: st_matrix("`R'", _med2s_att("`varlist'", "`Qvars'", "`absorb'", "`treatment'", "`touse'", "`cluster'", `tolerance', `maxiter', "`adj'"))
+    mata: st_matrix("`R'", _med2s_att("`varlist'", "`Qvars'", "`absorb'", "`treatment'", "`touse'", "`cluster'", "`wvar'", `tolerance', `maxiter', "`adj'"))
     capture scalar drop __med2s_rmax
     return scalar b    = `R'[1,1]
     return scalar se   = `R'[1,2]
@@ -496,9 +523,11 @@ end
 *==============================================================================
 program define _med2s_trend, rclass sortpreserve
     syntax [if], UY(varname numeric) UM(varname numeric) UNITvar(varname numeric) ///
-        TIMEvar(varname numeric) [CLUSTER(varname numeric)]
+        TIMEvar(varname numeric) [CLUSTER(varname numeric) WVAR(varname numeric)]
     marksample touse, novarlist
     local urows `touse'
+    local uwt ""
+    if ("`wvar'" != "") local uwt "[aw=`wvar']"
     foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
         trend_corr trend_slope trend_nunits trend_G trend_m_t trend_y_t {
         local `s' = .
@@ -574,9 +603,9 @@ program define _med2s_trend, rclass sortpreserve
     qui count if `utag'
     local trend_nunits = r(N)
     if (`trend_nunits' > 2) {
-        qui correlate `slopeM' `slopeY' if `utag'
+        qui correlate `slopeM' `slopeY' if `utag' `uwt'
         if (r(N) > 2) local trend_corr = r(rho)
-        capture qui regress `slopeY' `slopeM' if `utag'
+        capture qui regress `slopeY' `slopeM' if `utag' `uwt'
         if (!_rc) local trend_slope = _b[`slopeM']
     }
     foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_m_q trend_m_dfr ///
@@ -598,7 +627,9 @@ end
 program define _med2s_growth, rclass sortpreserve
     syntax , UY(varname numeric) UM(varname numeric) TRROWS(varname) UROWS(varname) ///
         TOUSE(varname) TREATment(varname) UNITvar(varname numeric) TIMEvar(varname numeric) ///
-        BADJ(real) MINSUPP(real) [GENET(name)]
+        BADJ(real) MINSUPP(real) [GENET(name) WVAR(varname numeric)]
+    local wt ""
+    if ("`wvar'" != "") local wt "[aw=`wvar']"
     foreach s in growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate growth_a_mean growth_nde_mean {
         local `s' = .
     }
@@ -608,12 +639,12 @@ program define _med2s_growth, rclass sortpreserve
     qui by `unitvar', sort: egen long `aix' = min(cond(`touse' & `treatment'==1, `tix', .))
     qui gen double `et' = `tix' - `aix' if `touse' & !missing(`aix')
 
-    qui summarize `um' if `urows', meanonly
+    qui summarize `um' if `urows' `wt', meanonly
     local uMbar0 = r(mean)
-    qui summarize `uy' if `urows', meanonly
+    qui summarize `uy' if `urows' `wt', meanonly
     local uYbar0 = r(mean)
 
-    tempvar etagu nunit_e a_e tot_e keep etag
+    tempvar etagu nunit_e a_e tot_e keep etag nk
     qui bysort `et' `unitvar': gen byte `etagu' = (_n == 1) & `trrows' & `et' >= 0
     qui bysort `et': egen long `nunit_e' = total(`etagu')
     qui summarize `nunit_e' if `trrows' & `et' == 0, meanonly
@@ -621,8 +652,20 @@ program define _med2s_growth, rclass sortpreserve
 
     if (`n0' < . & `n0' > 0 & `badj' < .) {
         qui gen byte `keep' = `trrows' & `et' >= 0 & `nunit_e' >= `minsupp'*`n0'
-        qui bysort `et': egen double `a_e'   = mean(cond(`keep', `um', .))
-        qui bysort `et': egen double `tot_e' = mean(cond(`keep', `uy', .))
+        if ("`wvar'" == "") {
+            qui bysort `et': egen double `a_e'   = mean(cond(`keep', `um', .))
+            qui bysort `et': egen double `tot_e' = mean(cond(`keep', `uy', .))
+        }
+        else {
+            * weighted means per event time (missing where no kept row)
+            tempvar sw swm swy
+            qui bysort `et': egen double `sw'  = total(cond(`keep', `wvar', .))
+            qui by `et': egen double `swm' = total(cond(`keep', `wvar'*`um', .))
+            qui by `et': egen double `swy' = total(cond(`keep', `wvar'*`uy', .))
+            qui by `et': egen long `nk' = total(`keep')
+            qui gen double `a_e'   = `swm'/`sw' if `nk' > 0
+            qui gen double `tot_e' = `swy'/`sw' if `nk' > 0
+        }
         * 1.0.0: tag the first KEPT row of each event time (dev 4.x tagged the
         * first row, which drops the event time when that row was screened out)
         qui bysort `et' `keep': gen byte `etag' = (_n == 1) & `keep' & ///
@@ -665,7 +708,7 @@ program define _med2s_growthse, rclass
     syntax , YVAR(varname numeric) MVAR(varname numeric) EST(varname) ///
         TREATment(varname) ABSorb(varlist numeric) CLUSTER(varname numeric) ///
         ET(varname) BADJ(real) [COVars(varlist fv) COVARSM(varlist fv) ///
-        PSIB(string) TOLerance(real 1e-12) MAXITer(integer 2000)]
+        PSIB(string) TOLerance(real 1e-12) MAXITer(integer 2000) WVAR(string)]
     local qy ""
     local qm ""
     if ("`covars'" != "") {
@@ -681,7 +724,7 @@ program define _med2s_growthse, rclass
     qui gen double `am' = .
     tempname R
     mata: st_matrix("`R'", _med2s_growthes("`yvar'", "`mvar'", "`qy'", "`qm'", "`absorb'", ///
-        "`treatment'", "`est'", "`cluster'", "`et'", `badj', `tolerance', `maxiter', "`ay'", "`am'", "`psib'"))
+        "`treatment'", "`est'", "`cluster'", "`et'", "`wvar'", `badj', `tolerance', `maxiter', "`ay'", "`am'", "`psib'"))
     capture scalar drop __med2s_rmax
     return scalar a_slope   = `R'[1,1]
     return scalar a_se      = `R'[1,2]
@@ -709,13 +752,25 @@ end
 *   d = v1 - v0; 0 on every other row. The first-stage residuals are treated
 *   as data (as in the signal test's se(d)). Returns r(b) (to be checked
 *   against med2s's b), r(v1) r(v0) r(n1) r(n0).
+*   1.1.0 wvar(): the moments are med2s's weighted ones (weighted sums over
+*   the weighted df of _med2s_pmom), each influence carries the row's weight,
+*   and the centring uses weighted means.
 *==============================================================================
 program define _med2s_bpsi, rclass
     syntax , OUTcome(varname numeric) MEDiator(varname numeric) ABSorb(varlist numeric) ///
         TREATment(varname) UNITvar(varname numeric) TIMEvar(varname numeric) ///
         TOUSE(varname) UY(varname numeric) UM(varname numeric) GEN(name) ///
         [X(varlist numeric) COVars(varlist fv) COVARSM(varlist fv) ///
-         ANTicipation(integer 0) ADJGAP(integer 1) ADJK(integer 3) KEEPSINGletons]
+         ANTicipation(integer 0) ADJGAP(integer 1) ADJK(integer 3) KEEPSINGletons ///
+         WVAR(varname numeric)]
+    local wt ""
+    local wopt ""
+    local wm ""
+    if ("`wvar'" != "") {
+        local wt "[aw=`wvar']"
+        local wopt "wvar(`wvar')"
+        local wm "`wvar'*"
+    }
     qui gen double `gen' = 0 if `touse'
     local b = .
     tempvar est trrows Dp uYp uMp estp plrows rm1 ry1 rm0 ry0 z
@@ -728,28 +783,28 @@ program define _med2s_bpsi, rclass
         return scalar b = .
         exit
     }
-    quietly med2s_firststage `outcome' if `touse' & `treatment'==0, absorb(`absorb') ///
+    quietly med2s_firststage `outcome' if `touse' & `treatment'==0 `wt', absorb(`absorb') ///
         treatment(`Dp') covars(`covars') gen(`uYp') `keepsingletons'
-    quietly med2s_firststage `mediator' if `touse' & `treatment'==0, absorb(`absorb') ///
+    quietly med2s_firststage `mediator' if `touse' & `treatment'==0 `wt', absorb(`absorb') ///
         treatment(`Dp') covars(`covarsm') gen(`uMp') `keepsingletons'
     qui gen byte `estp'   = `touse' & `treatment'==0 & !missing(`uYp') & !missing(`uMp')
     qui gen byte `plrows' = `estp' & `Dp'==1
 
     * partialled residuals: rm from (uy, um); ry by swapping roles
-    _med2s_pmom if `trrows', uy(`uy') um(`um') unitvar(`unitvar') x(`x') nose genrm(`rm1')
+    _med2s_pmom if `trrows', uy(`uy') um(`um') unitvar(`unitvar') x(`x') nose genrm(`rm1') `wopt'
     local n1 = r(n)
-    local df1 = r(n) - r(q)
-    _med2s_pmom if `trrows', uy(`um') um(`uy') unitvar(`unitvar') x(`x') nose genrm(`ry1')
-    _med2s_pmom if `plrows', uy(`uYp') um(`uMp') unitvar(`unitvar') x(`x') nose genrm(`rm0')
+    local df1 = r(df)
+    _med2s_pmom if `trrows', uy(`um') um(`uy') unitvar(`unitvar') x(`x') nose genrm(`ry1') `wopt'
+    _med2s_pmom if `plrows', uy(`uYp') um(`uMp') unitvar(`unitvar') x(`x') nose genrm(`rm0') `wopt'
     local n0 = r(n)
-    local df0 = r(n) - r(q)
-    _med2s_pmom if `plrows', uy(`uMp') um(`uYp') unitvar(`unitvar') x(`x') nose genrm(`ry0')
+    local df0 = r(df)
+    _med2s_pmom if `plrows', uy(`uMp') um(`uYp') unitvar(`unitvar') x(`x') nose genrm(`ry0') `wopt'
 
     tempvar pxy1 pxx1 pxy0 pxx0
-    qui gen double `pxy1' = `ry1'*`rm1' if `trrows'
-    qui gen double `pxx1' = `rm1'^2     if `trrows'
-    qui gen double `pxy0' = `ry0'*`rm0' if `plrows'
-    qui gen double `pxx0' = `rm0'^2     if `plrows'
+    qui gen double `pxy1' = `wm'`ry1'*`rm1' if `trrows'
+    qui gen double `pxx1' = `wm'`rm1'^2     if `trrows'
+    qui gen double `pxy0' = `wm'`ry0'*`rm0' if `plrows'
+    qui gen double `pxx0' = `wm'`rm0'^2     if `plrows'
     foreach v in pxy1 pxx1 pxy0 pxx0 {
         qui summarize ``v'', meanonly
         local S_`v' = r(sum)
@@ -759,13 +814,25 @@ program define _med2s_bpsi, rclass
     local d  = `v1' - `v0'
     if (`df1' > 0 & `df0' > 0 & `d' > 0 & `d' < .) {
         local b = (`S_pxy1'/`df1' - `S_pxy0'/`df0')/`d'
-        qui gen double `z' = `pxy1' - `b'*`pxx1' if `trrows'
-        qui summarize `z', meanonly
-        qui replace `gen' = (`z' - r(mean))/(`df1'*`d') if `trrows'
-        drop `z'
-        qui gen double `z' = `pxy0' - `b'*`pxx0' if `plrows'
-        qui summarize `z', meanonly
-        qui replace `gen' = -(`z' - r(mean))/(`df0'*`d') if `plrows'
+        if ("`wvar'" == "") {
+            qui gen double `z' = `pxy1' - `b'*`pxx1' if `trrows'
+            qui summarize `z', meanonly
+            qui replace `gen' = (`z' - r(mean))/(`df1'*`d') if `trrows'
+            drop `z'
+            qui gen double `z' = `pxy0' - `b'*`pxx0' if `plrows'
+            qui summarize `z', meanonly
+            qui replace `gen' = -(`z' - r(mean))/(`df0'*`d') if `plrows'
+        }
+        else {
+            * pxy, pxx carry w: z/w is the row's term, centred at its weighted mean
+            qui gen double `z' = (`pxy1' - `b'*`pxx1')/`wvar' if `trrows'
+            qui summarize `z' if `trrows' `wt', meanonly
+            qui replace `gen' = `wvar'*(`z' - r(mean))/(`df1'*`d') if `trrows'
+            drop `z'
+            qui gen double `z' = (`pxy0' - `b'*`pxx0')/`wvar' if `plrows'
+            qui summarize `z' if `plrows' `wt', meanonly
+            qui replace `gen' = -`wvar'*(`z' - r(mean))/(`df0'*`d') if `plrows'
+        }
     }
     return scalar b  = `b'
     return scalar v1 = `v1'
@@ -779,18 +846,31 @@ end
 * Cluster counts on the rows in `if'.
 *==============================================================================
 program define _med2s_clusters, rclass sortpreserve
-    syntax [if], CLUSTER(varname numeric) UNITvar(varname numeric) TREATment(varname)
+    syntax [if], CLUSTER(varname numeric) UNITvar(varname numeric) TREATment(varname) ///
+        [WVAR(varname numeric)]
     marksample touse, novarlist
     tempvar ctag utag nrow ctr share2 nclu
     qui by `cluster' `touse', sort: gen byte `ctag' = (_n == 1) & `touse'
     qui count if `ctag'
     local G = r(N)
-    qui by `cluster': egen long `nrow' = total(`touse')
+    if ("`wvar'" == "") {
+        qui by `cluster': egen long `nrow' = total(`touse')
+    }
+    else {
+        * 1.1.0: weighted, the shares are weight shares
+        qui by `cluster': egen double `nrow' = total(cond(`touse', `wvar', 0))
+    }
     qui by `cluster': egen byte `ctr' = max(`touse' & `treatment'==1)
     qui count if `ctag' & `ctr'
     local Gt = r(N)
-    qui count if `touse'
-    local n = r(N)
+    if ("`wvar'" == "") {
+        qui count if `touse'
+        local n = r(N)
+    }
+    else {
+        qui summarize `wvar' if `touse', meanonly
+        local n = r(sum)
+    }
     qui gen double `share2' = (`nrow'/`n')^2 if `ctag'
     qui summarize `share2', meanonly
     local hhi = r(sum)

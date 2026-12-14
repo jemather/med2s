@@ -1,4 +1,6 @@
-*! med2s_bs 1.0.0  2026-11-30  med2s package
+*! med2s_bs 1.1.0  2026-12-14  med2s package
+*  1.1.0  [pweight|aweight] passed through to med2s; each resampled row keeps
+*         its weight.
 *  1.0.0  first public release; passes keepsingletons through to med2s.
 *  dev 4.1.1  a string cluster id is relabelled too (4.0 kept it, so resampled
 *         copies of one cluster shared an id in the per-rep signal SE).
@@ -7,7 +9,7 @@
 *  cluster id), and re-run the WHOLE pipeline (both first stages, placebo
 *  first stages, moments). Passes lean by default (nolean turns it off).
 program define med2s_bs, rclass
-    syntax [if], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    syntax [if] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [X(varlist numeric) VERSION(string) UNITvar(varname numeric) ///
          TIMEvar(varname numeric) ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) ///
@@ -29,7 +31,9 @@ program define med2s_bs, rclass
         tempvar bsid
         bsample, cluster(`cluster') idcluster(`bsid')
         _med2s_bsrelabel, bsid(`bsid') unitvar(`unitvar') cluster(`cluster')
-        capture noisily med2s, outcome(`outcome') mediator(`mediator') ///
+        local wpass ""
+        if ("`weight'" != "") local wpass "[`weight'`exp']"
+        capture noisily med2s `wpass', outcome(`outcome') mediator(`mediator') ///
             absorb(`absorb') treatment(`treatment') cluster(`cluster') ///
             x(`x') version(`version') unitvar(`unitvar') `tvopt' ///
             adjust(`adjust') adjgap(`adjgap') adjk(`adjk') minsignal(`minsignal') ///

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.0 (in development: Stata, Python, R)
+
+- **Weights.** `med2s` and `med2s_ci` accept `[pweight]` and `[aweight]` in
+  Stata (treated alike), and `weights=` in Python and R. Weights must be constant within each unit. Every first stage
+  is weighted least squares, and the Total, a-path, b-path moments and signal
+  test are weighted. With equal weights, results are identical to 1.0.0. See
+  [Weights](guide/weights.md). `med2s_diag` takes the same weights: the
+  anticipation ATTs, the placebo grid and the joint-growth test are weighted,
+  with did2s's weighted corrected SEs. The unit-trend statistic still counts
+  each unit once, and its slope and correlation are weighted. Effective G uses
+  weight shares.
+- **Fix:** `med2s_ci` failed with r(111) after the reps when the `saving()`
+  file name was in quotes (needed for paths with spaces).
+- Unweighted results are bit-identical to 1.0.0 in Stata. The Python and R
+  reference fixtures regenerate unchanged.
+- Python: the README's status section said `med2s_diag`, `med2s_sens` and
+  `med2s_report` were not ported; they are.
+
 ## 1.0.0 (Stata, Python, R)
 
 First public release of all three implementations, which share the method,

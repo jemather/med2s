@@ -1,4 +1,6 @@
-*! _med2s_sens_core 1.0.0  2026-11-30  med2s package
+*! _med2s_sens_core 1.1.0  2026-12-14  med2s package
+*  1.1.0  shows the weight recorded in the draws (_dta[med2s_wtype],
+*         _dta[med2s_wexp]); estimates unchanged.
 *  1.0.0  first public release; estimates unchanged from dev 4.0 (2026-09-22);
 *         only the version shown in the output changed.
 *  med2s_sens on the draws already in memory (used by med2s_sens and
@@ -63,8 +65,11 @@ program define _med2s_sens_core, rclass
     qui gen double `nde' = .
 
     display as txt _n "{hline 92}"
-    display as txt "med2s_sens 1.0.0 -- sensitivity to treatment-induced M-Y confounding: mediator `fmed'"
+    display as txt "med2s_sens 1.1.0 -- sensitivity to treatment-induced M-Y confounding: mediator `fmed'"
     display as txt "  draws: `using' (med2s `frev', `freps' reps, b-path `fbpath', adjust `fadj'), `level'% percentile CIs"
+    local fwt : char _dta[med2s_wtype]
+    local fwe : char _dta[med2s_wexp]
+    if ("`fwt'" != "") display as txt "  weights: [`fwt' `fwe']"
     display as txt "  point estimate: a " as res %8.4f scalar(`ape') as txt "   b_adj " as res %8.4f scalar(`bpe') ///
         as txt "   NIE " as res %8.4f scalar(`ape')*scalar(`bpe') as txt "   total " as res %8.4f scalar(`tpe') ///
         as txt "   signal " as res %5.3f `sshare'

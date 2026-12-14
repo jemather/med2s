@@ -1,4 +1,7 @@
-*! _med2s_core 1.0.0  2026-11-30  med2s package
+*! _med2s_core 1.1.0  2026-12-14  med2s package
+*  1.1.0  wvar(): weighted means for total and a, weighted regressions
+*         ([aw]) for the b-paths; total_se = sqrt(sum w^2 (u - mean)^2 /
+*         (sum w)^2 * n/(n-1)), which is the 1.0.0 formula at w = 1.
 *  1.0.0  first public release; no code change from dev 4.0 (2026-09-22).
 *  Mediation combination on the estimation sample, given first-stage
 *  residuals: total, the shared deviation a-path (and the raw levels contrast),
@@ -10,7 +13,7 @@
 program define _med2s_core, rclass sortpreserve
     syntax [if], USEY(varname numeric) UMED(varname numeric) MEDLEV(varname numeric) ///
         TREATment(varname) UNITvar(varname numeric) [CLUSTER(varname) ///
-        X(varlist numeric) VERSION(string) LEAN]
+        X(varlist numeric) VERSION(string) LEAN WVAR(varname numeric)]
 
     marksample touse, novarlist
     local islean = ("`lean'" != "")
@@ -18,17 +21,49 @@ program define _med2s_core, rclass sortpreserve
     local vce ""
     if ("`cluster'" != "") local vce vce(cluster `cluster')
 
+    local wt ""
+    local wopt ""
+    if ("`wvar'" != "") {
+        local wt "[aw=`wvar']"
+        local wopt "wvar(`wvar')"
+    }
+
     tempvar tr
     qui gen byte `tr' = `touse' & `treatment'==1
 
     *-> total
-    qui summarize `usey' if `tr'
-    local TOT    = r(mean)
-    local VTOT   = r(Var)/r(N)
-    local ntreat = r(N)
+    if ("`wvar'" == "") {
+        qui summarize `usey' if `tr'
+        local TOT    = r(mean)
+        local VTOT   = r(Var)/r(N)
+        local ntreat = r(N)
+    }
+    else {
+        tempvar tw twy
+        qui gen double `tw'  = `wvar' if `tr'
+        qui gen double `twy' = `wvar'*`usey' if `tr'
+        qui summarize `tw', meanonly
+        local SW = r(sum)
+        local ntreat = r(N)
+        qui summarize `twy', meanonly
+        local TOT = r(sum)/`SW'
+        qui replace `twy' = (`tw'*(`usey' - `TOT'))^2 if `tr'
+        qui summarize `twy', meanonly
+        local VTOT = r(sum)/`SW'^2 * `ntreat'/(`ntreat' - 1)
+    }
 
     *-> a-path (deviation, shared) and the raw levels contrast (diagnostic)
-    if ("`x'" == "") {
+    if ("`x'" == "" & "`wvar'" != "") {
+        qui summarize `umed' if `tr' `wt', meanonly
+        local a1 = r(mean)
+        qui summarize `umed' if `touse' & `treatment'==0 `wt', meanonly
+        local a = `a1' - r(mean)
+        qui summarize `medlev' if `tr' `wt', meanonly
+        local l1 = r(mean)
+        qui summarize `medlev' if `touse' & `treatment'==0 `wt', meanonly
+        local araw = `l1' - r(mean)
+    }
+    else if ("`x'" == "") {
         qui summarize `umed' if `tr'
         local a1 = r(mean)
         qui summarize `umed' if `touse' & `treatment'==0
@@ -39,21 +74,21 @@ program define _med2s_core, rclass sortpreserve
         local araw = `l1' - r(mean)
     }
     else {
-        qui reg `umed' `treatment' `x' if `touse'
+        qui reg `umed' `treatment' `x' if `touse' `wt'
         local a = _b[`treatment']
-        qui reg `medlev' `treatment' `x' if `touse'
+        qui reg `medlev' `treatment' `x' if `touse' `wt'
         local araw = _b[`treatment']
     }
     local comp = `araw' - `a'
 
     *-> unadjusted within b-path
     if (`islean' & "`x'" == "") {
-        _med2s_pmom if `tr', uy(`usey') um(`umed') unitvar(`unitvar') lean nose
+        _med2s_pmom if `tr', uy(`usey') um(`umed') unitvar(`unitvar') lean nose `wopt'
         local bdev   = r(slope)
         local bdevse = .
     }
     else {
-        qui areg `usey' `umed' `x' if `tr', absorb(`unitvar') `vce'
+        qui areg `usey' `umed' `x' if `tr' `wt', absorb(`unitvar') `vce'
         local bdev   = _b[`umed']
         local bdevse = _se[`umed']
         if (`islean') local bdevse = .
@@ -63,10 +98,11 @@ program define _med2s_core, rclass sortpreserve
     local blev = .
     local blevse = .
     if ("`version'" != "dev") {
-        if (!`islean') {
-            qui reg `usey' `medlev' `x' if `tr', `vce'
+        if (!`islean' | "`wvar'" != "") {
+            qui reg `usey' `medlev' `x' if `tr' `wt', `vce'
             local blev   = _b[`medlev']
             local blevse = _se[`medlev']
+            if (`islean') local blevse = .
         }
         else if ("`x'" == "") {
             tempvar lyy lmm
