@@ -1,4 +1,8 @@
-*! med2s_report 1.0.0  2026-11-30  med2s package
+*! med2s_report 1.1.1  2026-12-16  med2s package
+*  1.1.1  compact display that fits 78 columns: estimates on one row, CIs
+*         on the row below; weighted runs are starred (from the draws'
+*         _dta[med2s_wtype]); the signal-share column left the display (still
+*         in r(table) and the export). Export gains a weights column.
 *  1.0.0  first public release; estimates unchanged from dev 4.0 (2026-09-22);
 *         only the version shown in the output changed.
 *  Results table across mediators, one row per med2s_ci draws file:
@@ -75,6 +79,8 @@ program define med2s_report, rclass
         local plo = (100 - `lv')/2
         local phi = 100 - `plo'
 
+        local wt`i' : char _dta[med2s_wtype]
+        local we`i' : char _dta[med2s_wexp]
         local ls = 0
         capture confirm numeric variable pe_lowsignal
         if (!_rc) local ls = (pe_lowsignal[1] == 1)
@@ -116,40 +122,43 @@ program define med2s_report, rclass
     restore
     matrix colnames `T' = total total_lo total_hi nie nie_lo nie_hi nde nde_lo nde_hi sshare breakdown identified t_d
 
-    * display
-    display as txt _n "{hline 128}"
-    display as txt "med2s_report 1.0.0: `lev1'% percentile CIs; breakdown share at pi = `pi'" _c
-    if (`pi' == 0) display as txt " (conservative)"
-    else display as txt " (assumes a non-transmitting share of the mediator response)"
-    display as txt "{hline 128}"
-    display as txt %-31s "mediator" %-25s "total" %-25s "NIE" %-25s "NDE" %7s "t_d" %7s "signal" %8s "brkdown"
+    * display (1.1.1): estimate row, then CI row, 78 columns
+    local anyw = 0
+    display as txt _n "Mediation results (`lev1'% percentile CIs; breakdown share at pi = `pi')"
+    display as txt "{hline 13}{c TT}{hline 64}"
+    display as txt %-12s "Mediator" " {c |}" %16s "Total" %16s "NIE" %16s "NDE" %6s "t_d" %10s "Breakdown"
+    display as txt "{hline 13}{c +}{hline 64}"
     forvalues i = 1/`nf' {
-        local ci_tot = strtrim(string(`T'[`i',1], "%9.3f")) + " [" + strtrim(string(`T'[`i',2], "%9.3f")) + ", " + strtrim(string(`T'[`i',3], "%9.3f")) + "]"
-        if (`T'[`i',12] == 1 | "`force'" != "") {
-            local ci_nie = strtrim(string(`T'[`i',4], "%9.3f")) + " [" + strtrim(string(`T'[`i',5], "%9.3f")) + ", " + strtrim(string(`T'[`i',6], "%9.3f")) + "]"
-            local ci_nde = strtrim(string(`T'[`i',7], "%9.3f")) + " [" + strtrim(string(`T'[`i',8], "%9.3f")) + ", " + strtrim(string(`T'[`i',9], "%9.3f")) + "]"
+        local ident = (`T'[`i',12] == 1 | "`force'" != "")
+        local e1 = strtrim(cond(abs(`T'[`i',1]) >= 100, string(`T'[`i',1], "%12.0fc"), string(`T'[`i',1], "%9.3f")))
+        local c1 = "[" + strtrim(cond(abs(`T'[`i',2]) >= 100, string(`T'[`i',2], "%12.0fc"), string(`T'[`i',2], "%9.3f"))) + "," + strtrim(cond(abs(`T'[`i',3]) >= 100, string(`T'[`i',3], "%12.0fc"), string(`T'[`i',3], "%9.3f"))) + "]"
+        if (`ident') {
+            local e2 = strtrim(cond(abs(`T'[`i',4]) >= 100, string(`T'[`i',4], "%12.0fc"), string(`T'[`i',4], "%9.3f")))
+            local e3 = strtrim(cond(abs(`T'[`i',7]) >= 100, string(`T'[`i',7], "%12.0fc"), string(`T'[`i',7], "%9.3f")))
+            local c2 = "[" + strtrim(cond(abs(`T'[`i',5]) >= 100, string(`T'[`i',5], "%12.0fc"), string(`T'[`i',5], "%9.3f"))) + "," + strtrim(cond(abs(`T'[`i',6]) >= 100, string(`T'[`i',6], "%12.0fc"), string(`T'[`i',6], "%9.3f"))) + "]"
+            local c3 = "[" + strtrim(cond(abs(`T'[`i',8]) >= 100, string(`T'[`i',8], "%12.0fc"), string(`T'[`i',8], "%9.3f"))) + "," + strtrim(cond(abs(`T'[`i',9]) >= 100, string(`T'[`i',9], "%12.0fc"), string(`T'[`i',9], "%9.3f"))) + "]"
             local bds = strtrim(string(`T'[`i',11], "%9.2f"))
         }
         else {
-            local ci_nie "not identified"
-            local ci_nde "--"
+            local e2 "not ident."
+            local e3 "--"
+            local c2 ""
+            local c3 ""
             local bds "--"
         }
-        local shs = strtrim(string(`T'[`i',10], "%9.2f"))
-        local tds = strtrim(string(`T'[`i',13], "%9.1f"))
-        local labshort = substr(`"`lab`i''"', 1, 30)
-        display as txt %-31s `"`labshort'"' as res %-25s "`ci_tot'" %-25s "`ci_nie'" %-25s "`ci_nde'" %7s "`tds'" %7s "`shs'" %8s "`bds'"
+        local tds = strtrim(string(`T'[`i',13], "%9.2f"))
+        local star = cond("`wt`i''" != "", "*", "")
+        if ("`star'" != "") local anyw = 1
+        local labshort = abbrev(`"`lab`i''"', 11) + "`star'"
+        display as txt %-12s `"`labshort'"' " {c |}" as res %16s "`e1'" %16s "`e2'" %16s "`e3'" %6s "`tds'" %10s "`bds'"
+        display as txt %12s "" " {c |}" as res %16s "`c1'" %16s "`c2'" %16s "`c3'"
         local rlab`i' `"`lab`i''"'
-        local rtot`i' `"`ci_tot'"'
-        local rnie`i' `"`ci_nie'"'
-        local rnde`i' `"`ci_nde'"'
+        local rtot`i' `"`e1' `c1'"'
+        local rnie`i' = cond(`ident', "`e2' `c2'", "not identified")
+        local rnde`i' = cond(`ident', "`e3' `c3'", "--")
     }
-    display as txt "{hline 128}"
-    display as txt "t_d: signal test of treatment-induced mediator variance; a flagged point estimate is reported as not"
-    display as txt "identified. signal: share 1 - v0/v1 (a fragility descriptive). Breakdown share: share of the treatment-"
-    display as txt "induced mediator-outcome covariance that treatment-induced confounding must explain for the NIE CI to include 0."
-    display as txt "Total is identical across mediators estimated on the same sample."
-    display as txt "{hline 128}"
+    display as txt "{hline 13}{c BT}{hline 64}"
+    if (`anyw') display as txt "* weighted run."
 
     if (`"`expfile'"' != "") {
         preserve
@@ -166,7 +175,9 @@ program define med2s_report, rclass
             qui gen double `v' = .
         }
         qui gen byte identified = .
+        qui gen str80 weights = ""
         forvalues i = 1/`nf' {
+            if ("`wt`i''" != "") qui replace weights = `"[`wt`i'' `we`i'']"' in `i'
             qui replace mediator = `"`rlab`i''"' in `i'
             qui replace total_ci = `"`rtot`i''"' in `i'
             qui replace nie_ci   = `"`rnie`i''"' in `i'
@@ -183,7 +194,7 @@ program define med2s_report, rclass
         }
         qui export delimited using `expfile', `expreplace'
         restore
-        display as txt "table exported to `expfile'"
+        display as txt "Table exported to `expfile'."
     }
     return scalar pi = `pi'
     return scalar level = `lev1'

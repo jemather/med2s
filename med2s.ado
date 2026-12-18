@@ -1,4 +1,8 @@
-*! med2s 1.1.0  2026-12-14  did2s-based mediation for staggered-adoption DiD
+*! med2s 1.1.1  2026-12-16  did2s-based mediation for staggered-adoption DiD
+*  1.1.1  Compact display: estimation-table header and one table (Total,
+*         NIE, NDE, a, b); one-line notes only when something applies. The
+*         naive-SE column and the placebo readouts left the display; every
+*         value is still returned in r(). Estimates unchanged.
 *  1.1.0  Weights: [pweight|aweight], treated alike. They must be constant
 *         within each unit (unitvar(), default the first absorb() term) and
 *         nonnegative; units with weight 0 are left out. Every first stage is
@@ -295,97 +299,69 @@ program define med2s, rclass sortpreserve
     * DISPLAY
     *==========================================================================
     if (`show') {
+        *-> 1.1.1: compact display, estimation-table style. Every readout the
+        *   display drops is still returned in r().
         local vlev = inlist("`version'", "levels", "both")
-        display as txt _n "{hline 76}"
-        display as txt "med2s 1.1.0: did2s-based mediation, staggered adoption"
-        display as txt "  outcome `outcome'   mediator `mediator'   treatment `treatment'   absorb(`absorb')"
-        if ("`adjust'" == "placebo") display as txt "  b-path: within, placebo-adjusted (gap `adjgap', k `adjk')" _c
-        else display as txt "  b-path: within, UNADJUSTED" _c
-        display as txt "   N = " as res `Nest' as txt ", treated rows " as res `R_ntreat'
-        if ("`weight'" != "") display as txt "  weights: [`weight' `exp'], constant within `unitvar'"
-        if (`anticipation' > 0) display as txt "  anticipation(`anticipation'): " as res `R_antic_n' ///
-            as txt " untreated row(s) before adoption excluded; placebo gap counted from that window"
-        if (`R_sing_n' > 0) {
-            display as txt "  singletons: " as res `R_sing_n' as txt " untreated row(s) dropped; " ///
-                as res `R_sing_lost' as txt " treated row(s) lost their counterfactual"
+        local ncl = .
+        if ("`cluster'" != "") {
+            _med2s_nlev `cluster' if `est'
+            local ncl = r(n)
         }
-        if (`R_pl_sing_n' < . & `R_pl_sing_n' > 0) {
-            display as txt "  singletons in the placebo refit: " as res `R_pl_sing_n' as txt ///
-                " row(s) dropped; " as res `R_pl_sing_lost' as txt " placebo row(s) lost"
-        }
-        if (`R_sing_n' > 0 | (`R_pl_sing_n' < . & `R_pl_sing_n' > 0)) {
-            display as txt "    (singleton fixed effects are dropped, as in reghdfe; keepsingletons keeps them)"
-        }
-        if (`R_unid_n' > 0 | (`R_pl_unid_n' < . & `R_pl_unid_n' > 0)) {
-            display as txt "  identification: " as res `R_unid_n' as txt " treated row(s)" _c
-            if (`R_pl_unid_n' < .) display as txt " and " as res `R_pl_unid_n' as txt " placebo row(s)" _c
-            display as txt " dropped: counterfactual not"
-            display as txt "    identified (fixed effects in different connected components of the"
-            display as txt "    untreated rows); see {help med2s##identification:help med2s}."
-        }
-        display as txt "{hline 76}"
-        display as txt %-34s "effect" %11s "estimate" %11s "se(naive)"
-        display as txt %-34s "Total" as res %11.4f `R_total' %11.4f `R_total_se'
-        display as txt %-34s "NIE (indirect)" as res %11.4f `R_dev_nie' %11.4f `R_dev_nie_se'
-        display as txt %-34s "NDE (direct)" as res %11.4f `R_dev_nde' %11.4f `R_dev_nde_se'
+        display as txt _n "Mediation, two-stage DiD" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nest'
+        display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Treated rows" _col(67) "= " as res %10.0fc `R_ntreat'
+        display as txt "Mediator:  " as res abbrev("`mediator'", 32) _c
+        if (`ncl' < .) display as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
+        else display ""
+        display as txt "Treatment: " as res abbrev("`treatment'", 32) _c
+        if ("`weight'" != "") display as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
+        else display ""
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" %11s "Estimate"
+        display as txt "{hline 13}{c +}{hline 64}"
+        _med2s_trow "Total"  `R_total'
+        _med2s_trow "NIE"    `R_dev_nie'
+        _med2s_trow "NDE"    `R_dev_nde'
+        _med2s_trow "a-path" `R_a'
+        _med2s_trow "b-path" `R_b_dev'
         if (`vlev') {
-            display as txt %-34s "levels NIE (comparison, unadj.)" as res %11.4f `R_lev_nie' %11.4f `R_lev_nie_se'
-            display as txt %-34s "levels NDE (comparison, unadj.)" as res %11.4f `R_lev_nde' %11.4f `R_lev_nde_se'
+            display as txt "{hline 13}{c +}{hline 64}"
+            _med2s_trow "NIE levels" `R_lev_nie'
+            _med2s_trow "NDE levels" `R_lev_nde'
+            _med2s_trow "b levels"   `R_b_lev'
         }
-        display as txt _n "  paths"
-        display as txt "    a (deviation)               " as res %10.4f `R_a'
-        display as txt "    a_raw (levels contrast)     " as res %10.4f `R_a_raw' ///
-            as txt "  = a + composition " as res %9.4f `R_composition'
+        display as txt "{hline 13}{c BT}{hline 64}"
         if ("`adjust'" == "placebo") {
-            display as txt "    b (within, adjusted)        " as res %10.4f `R_b_dev'
-            display as txt "    b (within, unadjusted)      " as res %10.4f `R_b_dev_unadj' ///
-                as txt "  -> NIE " as res %9.4f `R_dev_nie_unadj'
-        }
-        else display as txt "    b (within, unadjusted)      " as res %10.4f `R_b_dev'
-        if (`vlev') display as txt "    b (levels, comparison)      " as res %10.4f `R_b_lev'
-
-        if ("`adjust'" == "placebo") {
-            display as txt _n "  placebo rows: " as res `R_pl_n' as txt ///
-                "   placebo slope " as res %8.4f `R_b_pl' as txt ///
-                "   signal share 1-v0/v1 " as res %6.3f `R_sshare'
-            if (!`islean') {
-                display as txt "    composition: adoption index " as res %5.2f `R_pl_adopt_idx' ///
-                    as txt " (treated " as res %5.2f `R_real_adopt_idx' as txt "), pre-periods " ///
-                    as res %4.1f `R_pl_npre' as txt " (treated " as res %4.1f `R_real_npre' as txt ")"
-                display as txt "    pre-period residuals: Y " as res %8.4f `R_pl_total' ///
-                    as txt "   M " as res %8.4f `R_pl_a' ///
-                    as txt "   (tested at gap 0 by med2s_diag, tests(anticipation))"
+            display as txt "Placebo-adjusted b (gap `adjgap', k `adjk'). t_d = " ///
+                as res strtrim(string(`R_sig_t', "%4.2f")) as txt ". Inference: med2s_ci."
+            if (`R_b_dev' >= .) {
+                display as error "b-path undefined (d = v1 - v0 <= 0): NIE and NDE are not identified."
             }
-            display as txt "    signal test d = v1-v0 " as res %9.4f `R_sig_d' as txt "  se " ///
-                as res %9.4f `R_sig_se' as txt "  t_d " as res %6.2f `R_sig_t' ///
-                as txt "  (" as res `R_sig_G' as txt " clusters)"
-            if (`R_lowsignal') {
+            else if (`R_lowsignal') {
                 local why ""
-                if (`lo_t') local why "t_d below `sigc'"
-                if (`lo_s') {
-                    if ("`why'" != "") local why "`why'; "
-                    local why "`why'signal share below `minsignal'"
-                }
-                if (`R_sshare' >= .) {
-                    if ("`why'" != "") local why "`why'; "
-                    local why "`why'moments undefined"
-                }
-                display as error "    LOW SIGNAL (`why'): treatment-induced mediator variance is not"
-                display as error "    distinguishable from zero, so the adjusted b-path may not be identified."
-                display as error "    This is a label; report the med2s_ci percentile interval unconditionally."
+                if (`lo_t') local why = "t_d = " + strtrim(string(`R_sig_t', "%4.2f")) + " < `sigc'"
+                if (`lo_s') local why = cond("`why'" == "", "", "`why'; ") + "signal share < `minsignal'"
+                display as error "b-path, NIE, NDE not identified (`why')."
             }
-            if (`R_sig_G' < 100 & `sigc' < .) {
-                display as txt "    fewer than 100 clusters: the analytic t_d flag is liberal here"
-                display as txt "    (false pass ~10% at 34 clusters); read med2s_ci's bootstrap bound for d."
+            else if (`R_sig_G' < 100 & `sigc' < .) {
+                display as txt "Fewer than 100 clusters: t_d is liberal; check med2s_ci's bound for d."
             }
-            display as txt "    naive SEs are not defined for adjusted quantities: use med2s_ci."
+            if (`R_pl_sing_n' < . & `R_pl_sing_n' > 0) {
+                display as txt "Placebo refit: " as res `R_pl_sing_n' as txt " singleton row(s) dropped, " ///
+                    as res `R_pl_sing_lost' as txt " placebo row(s) lost."
+            }
         }
         else {
-            display as error _n "  UNADJUSTED: this b-path mixes the treatment-induced mediator shift with"
-            display as error "  the mediator's ordinary variation and is biased toward it (22-25% median"
-            display as error "  bias in the simulations). Use only where adjust(placebo) cannot run."
+            display as txt "Unadjusted b. Inference: med2s_ci."
+            display as error "adjust(none): b-path biased toward the mediator's ordinary variation."
         }
-        display as txt "{hline 76}"
+        if (`R_sing_n' > 0) {
+            display as txt "Singletons: " as res `R_sing_n' as txt " row(s) dropped, " ///
+                as res `R_sing_lost' as txt " treated row(s) lost."
+        }
+        if (`R_unid_n' > 0 | (`R_pl_unid_n' < . & `R_pl_unid_n' > 0)) {
+            local nu = `R_unid_n' + cond(`R_pl_unid_n' < ., `R_pl_unid_n', 0)
+            display as txt "Not identified: " as res `nu' as txt " treated/placebo row(s) dropped; see {help med2s##identification:help med2s}."
+        }
     }
 
     foreach s of local rnames {
@@ -416,3 +392,4 @@ program define med2s, rclass sortpreserve
     return local version "`version'"
     return local cmd     "med2s"
 end
+

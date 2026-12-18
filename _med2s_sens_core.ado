@@ -1,4 +1,7 @@
-*! _med2s_sens_core 1.1.0  2026-12-14  med2s package
+*! _med2s_sens_core 1.1.1  2026-12-16  med2s package
+*  1.1.1  compact display: 3-line header, one table (share, pi, b_S, NIE and
+*         NDE with CIs), breakdown line; the valid column became a note shown
+*         only when some reps have b_S undefined. Estimates unchanged.
 *  1.1.0  shows the weight recorded in the draws (_dta[med2s_wtype],
 *         _dta[med2s_wexp]); estimates unchanged.
 *  1.0.0  first public release; estimates unchanged from dev 4.0 (2026-09-22);
@@ -64,51 +67,42 @@ program define _med2s_sens_core, rclass
     qui gen double `nie' = .
     qui gen double `nde' = .
 
-    display as txt _n "{hline 92}"
-    display as txt "med2s_sens 1.1.0 -- sensitivity to treatment-induced M-Y confounding: mediator `fmed'"
-    display as txt "  draws: `using' (med2s `frev', `freps' reps, b-path `fbpath', adjust `fadj'), `level'% percentile CIs"
+    *-> 1.1.1: compact display
     local fwt : char _dta[med2s_wtype]
-    local fwe : char _dta[med2s_wexp]
-    if ("`fwt'" != "") display as txt "  weights: [`fwt' `fwe']"
-    display as txt "  point estimate: a " as res %8.4f scalar(`ape') as txt "   b_adj " as res %8.4f scalar(`bpe') ///
-        as txt "   NIE " as res %8.4f scalar(`ape')*scalar(`bpe') as txt "   total " as res %8.4f scalar(`tpe') ///
-        as txt "   signal " as res %5.3f `sshare'
-    display as txt "  share = confounding share of the excess M-Y covariance (cov1-cov0); pi = its share of v1-v0"
-    display as txt "  pi = 0 (default) is exact if M is causal and conservative if M is partly a proxy."
+    display as txt _n "Sensitivity to treatment-induced confounding" _col(49) "Replications" _col(67) "= " as res %10.0fc real("`freps'")
+    display as txt "Mediator:  " as res abbrev("`fmed'", 32) _c
+    if ("`fwt'" != "") display as txt _col(49) "Weights" _col(67) "= " as res %10s "`fwt'"
+    else display ""
+    display as txt "Draws:     " as res abbrev(`"`using'"', 36)
     if (`lowsig' & c(noisily)) {
-        if (`tdpe' < .) {
-            local fsigd = cond("`fsigc'" == "", "the cutoff", strofreal(real("`fsigc'"), "%5.3f"))
-            display as error "  NOT IDENTIFIED: the low-signal flag fired at the point estimate (t_d " %5.2f `tdpe' " vs `fsigd')."
-        }
-        else {
-            local fminsd = cond("`fmins'" == "", "(not recorded)", strofreal(real("`fmins'"), "%4.2f"))
-            display as error "  NOT IDENTIFIED: point estimate flagged low-signal (file from a pre-release build; minsignal `fminsd')."
-        }
-        display as error "  The grid below is shown for reference only" _c
-        if ("`force'" == "") display as error "; no breakdown share is reported (force overrides)."
+        local why = cond(`tdpe' < ., "t_d = " + strtrim(string(`tdpe', "%5.2f")), "flagged low-signal")
+        display as error "Not identified at the point estimate (`why'): grid for reference only" _c
+        if ("`force'" == "") display as error "; no breakdown."
         else display as error "; breakdown forced."
     }
-    display as txt "{hline 92}"
-    display as txt %7s "share" %6s "pi" %10s "b_S" %10s "NIE" %10s "lo" %10s "hi" ///
-        %10s "NDE" %10s "lo" %10s "hi" %8s "valid"
-
+    local cih "[`level'% CI]"
+    display as txt "{hline 12}{c TT}{hline 65}"
+    display as txt %6s "share" %5s "pi" _col(13) "{c |}" %9s "b_S" %9s "NIE" %18s "`cih'" %9s "NDE" %18s "`cih'"
+    display as txt "{hline 12}{c +}{hline 65}"
     tempname SM BD
     local nr = 0
+    local nvmin = _N
     foreach p of local pi {
         foreach s of local share {
             _med2s_sens_eval, s(`s') p(`p') dcs(`dc') dvs(`dv') bs(`bS') nie(`nie') nde(`nde') lo(`lo') hi(`hi')
             local b_pt   = scalar(`bpe')*(1 - `s')/(1 - `p')
             local nie_pt = scalar(`ape')*`b_pt'
             local nde_pt = scalar(`tpe') - `nie_pt'
-            display as txt %7.3f `s' %6.2f `p' as res %10.4f `b_pt' %10.4f `nie_pt' ///
-                %10.4f r(nie_lo) %10.4f r(nie_hi) %10.4f `nde_pt' %10.4f r(nde_lo) %10.4f r(nde_hi) ///
-                %8.0f r(nv)
+            display as txt %6.2f `s' %5.2f `p' _col(13) "{c |}" as res " " %8.0g `b_pt' " " %8.0g `nie_pt' ///
+                " " %8.0g r(nie_lo) " " %8.0g r(nie_hi) " " %8.0g `nde_pt' " " %8.0g r(nde_lo) " " %8.0g r(nde_hi)
+            if (r(nv) < `nvmin') local nvmin = r(nv)
             matrix `SM' = nullmat(`SM') \ (`s', `p', `b_pt', `nie_pt', r(nie_lo), r(nie_hi), ///
                 `nde_pt', r(nde_lo), r(nde_hi), r(nv), r(inc0))
             local ++nr
         }
-        display as txt "{hline 92}"
     }
+    display as txt "{hline 12}{c BT}{hline 65}"
+    if (`nvmin' < _N) display as txt "CIs use the reps where b_S is defined (fewest: " as res `nvmin' as txt " of " as res _N as txt ")."
     matrix colnames `SM' = share pi b_S nie nie_lo nie_hi nde nde_lo nde_hi nvalid ci_has0
 
     local dobd = ("`nobreakdown'" == "" & (!`lowsig' | "`force'" != ""))
@@ -160,14 +154,13 @@ program define _med2s_sens_core, rclass
                     }
                 }
             }
-            display as txt "  breakdown share (pi " %4.2f `p' "): " as res %6.4f `bd' as txt "  `note'"
-            if (`nonmono' & c(noisily)) display as error "  WARNING: CI inclusion of 0 is not monotone in share on the grid; breakdown is not unique."
+            display as txt "Breakdown share (pi = " strtrim(string(`p', "%4.2f")) "): " as res %6.4f `bd' _c
+            if ("`note'" != "") display as txt " (`note')"
+            else display ""
+            if (`nonmono' & c(noisily)) display as error "Warning: CI inclusion of 0 is not monotone in share; breakdown not unique."
             matrix `BD' = nullmat(`BD') \ (`p', `bd', `nonmono')
         }
         matrix colnames `BD' = pi share nonmonotone
-        display as txt "  Reading: confounding created by treatment would have to account for this share of the"
-        display as txt "  treatment-induced M-Y covariance for the `level'% CI of the NIE to include zero."
-        display as txt "{hline 92}"
         return scalar breakdown_share = `BD'[1,2]
         return matrix breakdown = `BD'
     }

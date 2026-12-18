@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.1 (in development: Stata, Python, R)
+
+- **Compact output.** `med2s`, `med2s_ci`, `med2s_diag`, `med2s_sens` and
+  `med2s_report` print an estimation-table header and one short table each,
+  with one-line notes only when something applies. Explanations moved to the
+  help files and this site. Nothing printed before has been lost: every value
+  is still returned. `med2s_report` fits 80 columns and stars weighted runs.
+- **Undefined replications are no longer reported as errors.** Stata's
+  `simulate` printed `x` and "Error occurred" for every replication with a
+  missing statistic, including those whose b-path is undefined because the
+  resampled $d \le 0$. `med2s_ci` now runs its own replication loop, which
+  gives identical draws for a given seed. `x` now marks only a replication
+  in which `med2s` failed. The table has a *Valid reps* column, a note counts
+  undefined replications, and the draws gain `rc`, `med2s`'s return code.
+  New returns: `nundef`, `nfail`. See
+  [undefined replications](guide/inference.md#undefined-replications).
+- **R: `med2s_ci` percentiles now match Stata's.** R computed the 95% bounds
+  at the proportion `(1 - level)/2`, which is 0.025000000000000022 in floating
+  point. When B × 2.5% is a whole number (B = 40, 200, 1000) the lower bound
+  took a single draw where Stata's `_pctile` averages two. Checked on 88
+  bounds against `_pctile` on the same draws: largest difference 4.4e-16
+  (15 differed before). `med2s_report` and `med2s_sens` were already exact.
+- **Help text:** the signal-flag section said the `med2s_ci` interval is
+  "valid either way". The $b$, NIE and NDE percentiles use only the
+  replications in which $b$ is defined; the text now says so.
+
 ## 1.1.0 (in development: Stata, Python, R)
 
 - **Weights.** `med2s` and `med2s_ci` accept `[pweight]` and `[aweight]` in

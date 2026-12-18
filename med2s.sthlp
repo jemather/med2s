@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.1.0  14dec2026}{...}
+{* *! version 1.1.1  16dec2026}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
 {viewerjumpto "Syntax" "med2s##syntax"}{...}
 {viewerjumpto "Description" "med2s##description"}{...}
@@ -263,6 +263,27 @@ clusters. With skewed cluster sizes it ran 1-2 points light below about 200
 clusters, mostly in the NDE. Report the number of clusters;
 {cmd:med2s_diag, tests(clusters)} counts them.
 
+{marker undefined}{...}
+{pstd}
+{bf:Undefined replicates.} In a replicate whose resampled d = v1 - v0 is zero
+or negative, the adjusted b-path, and with it the NIE and NDE, is undefined
+and stored as missing. The replicate still ran: this is not an error, and
+Total and a are computed as usual. {cmd:med2s_ci} counts these replicates
+({cmd:r(nundef)}) in a note under the table, and the {it:Valid reps} column
+shows how many replicates each interval uses. The b, NIE and NDE percentiles
+are taken over the replicates in which b is defined, so they condition on
+d > 0 in the resample. The share of undefined replicates grows as t_d falls:
+none or almost none at a strong signal, a sizeable fraction near or below the
+signal cutoff. Running more replicates does not change that share. A large
+share means the b-path is weakly identified; when the signal flag fires,
+report the mediator as not identified rather than leaning on its interval.
+
+{pstd}
+A replicate in which {cmd:med2s} fails (for example, a resample that draws no
+treated cluster) is marked {cmd:x} in the progress dots, stored with
+{cmd:med2s}'s return code in the draws variable {cmd:rc} (0 = ran), counted
+in {cmd:r(nfail)} and left out of every interval.
+
 
 {marker weights}{...}
 {title:Weights}
@@ -318,7 +339,9 @@ no treated-row product-of-coefficients estimator identifies b. {cmd:med2s}
 tests this with t_d = d / se(d), se cluster-robust, and sets
 {cmd:r(lowsignal)} when t_d is below {opt sigcrit()} (default 1.645, a
 one-sided 5% test). The flag labels an estimate; it never drops one, and the
-{cmd:med2s_ci} interval is valid either way. Report a flagged mediator as
+{cmd:med2s_ci} interval does not condition on it. The b, NIE and NDE
+percentiles do use only the replicates in which b is defined (see
+{help med2s##undefined:undefined replicates}). Report a flagged mediator as
 not identified.
 
 {pstd}
@@ -359,7 +382,12 @@ at 50 equal-sized or 210 skewed clusters.
 {phang}
 {cmd:placebo}: the adjusted b-path over a grid of windows, {opt gap()}
 (default 0 1 2 3) by {opt k()} (default 3). Robustness only: b_adj should be
-stable across windows.
+stable across windows. The table also shows b_pl, the slope of uY on uM on the
+placebo rows, with the unadjusted treated-row b for comparison: b_pl near 0
+means ordinary mediator variation does not move Y and the adjustment
+disattenuates; b_pl near the treated b means it does, and the adjustment
+changes little. The headline window is starred; {cmd:r(placebo)} also holds
+each window's SE, signal share, adoption index and pre-periods.
 
 {phang}
 {cmd:trend}, the {bf:unit-trend test}: tests for unit-specific linear trends in the untreated
@@ -425,8 +453,9 @@ treatment-induced M-Y covariance attributed to such confounding; the command
 reports the NIE and its interval across {it:share} and the {bf:breakdown share}
 at which the interval first includes zero. {it:pi} = 0 (default) is exact if
 the mediator is causal and conservative if it is partly a proxy that does not
-transmit. {cmd:med2s_report} builds the main table (total, NIE, NDE, t_d,
-signal share, breakdown share) across mediators.
+transmit. {cmd:med2s_report} builds the main table across mediators: total,
+NIE and NDE with their intervals, t_d and the breakdown share, with weighted
+runs starred. {cmd:r(table)} and {cmd:export()} also carry the signal share.
 
 
 {marker examples}{...}
@@ -473,8 +502,12 @@ signal share, breakdown share) across mediators.
 
 {pstd}{cmd:med2s_ci} stores each quantity {it:s} with {cmd:r(}{it:s}{cmd:_bse)},
 {cmd:r(}{it:s}{cmd:_lo)}, {cmd:r(}{it:s}{cmd:_hi)} and {cmd:r(}{it:s}{cmd:_nv)},
-plus {cmd:r(d_lo1s)} and {cmd:r(boot_lowsignal)} (the bootstrap signal flag)
-and {cmd:r(se_ratio)} (analytic over bootstrap se of d).{p_end}
+plus {cmd:r(d_lo1s)} and {cmd:r(boot_lowsignal)} (the bootstrap signal flag),
+{cmd:r(se_ratio)} (analytic over bootstrap se of d), {cmd:r(nvalid)}
+(replicates with a Total), {cmd:r(nundef)} (replicates that ran with b
+undefined) and {cmd:r(nfail)} (replicates in which {cmd:med2s} failed). The
+draws file holds one row per replicate, with {cmd:rc}, {cmd:med2s}'s return
+code in it.{p_end}
 
 {pstd}{cmd:med2s_diag} stores {cmd:r(ant_*)}, {cmd:r(ant_flag)},
 {cmd:r(placebo)} (matrix), {cmd:r(trend_*)}, {cmd:r(trend_flag)}, {cmd:r(growth_*)} and

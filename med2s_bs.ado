@@ -1,4 +1,6 @@
-*! med2s_bs 1.1.0  2026-12-14  med2s package
+*! med2s_bs 1.1.1  2026-12-16  med2s package
+*  1.1.1  returns r(rc), med2s's return code in the replicate (0 = ran), so
+*         med2s_ci can tell a failed rep from one whose b-path is undefined.
 *  1.1.0  [pweight|aweight] passed through to med2s; each resampled row keeps
 *         its weight.
 *  1.0.0  first public release; passes keepsingletons through to med2s.
@@ -33,12 +35,13 @@ program define med2s_bs, rclass
         _med2s_bsrelabel, bsid(`bsid') unitvar(`unitvar') cluster(`cluster')
         local wpass ""
         if ("`weight'" != "") local wpass "[`weight'`exp']"
-        capture noisily med2s `wpass', outcome(`outcome') mediator(`mediator') ///
+        capture med2s `wpass', outcome(`outcome') mediator(`mediator') ///
             absorb(`absorb') treatment(`treatment') cluster(`cluster') ///
             x(`x') version(`version') unitvar(`unitvar') `tvopt' ///
             adjust(`adjust') adjgap(`adjgap') adjk(`adjk') minsignal(`minsignal') ///
             sigcrit(`sigcrit') covars(`covars') covarsm(`covarsm') ///
             anticipation(`anticipation') `leanpass' `keepsingletons' quietly
+        local brc = _rc
         if (_rc == 0) {
             local ok = 1
             foreach s of local bsstats {
@@ -46,6 +49,7 @@ program define med2s_bs, rclass
             }
         }
     restore
+    return scalar rc = `brc'
     if (`ok') {
         foreach s of local bsstats {
             return scalar `s' = `S_`s''

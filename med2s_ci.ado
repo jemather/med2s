@@ -1,4 +1,13 @@
-*! med2s_ci 1.1.0  2026-12-14  med2s package
+*! med2s_ci 1.1.1  2026-12-16  med2s package
+*  1.1.1  Own replication loop instead of simulate: identical draws (same
+*         seed, same order), but simulate printed "x" / "Error occurred" for
+*         every rep with any missing statistic, including the expected reps
+*         whose b-path is undefined (d = v1 - v0 <= 0). Now x marks only a
+*         rep where med2s failed; draws carry rc (med2s's return code, 0 =
+*         ran). Compact display: one table (Total, NIE, NDE, a, b, signal d)
+*         with a valid-reps column, and one-line notes: undefined reps,
+*         failed reps (with codes), not identified. New r(nfail), r(nundef).
+*         Draws are stamped med2s_rev "1.1.1". Estimates and CIs unchanged.
 *  1.1.0  [pweight|aweight] (see med2s): passed to the point estimate and to
 *         every replicate; draws record _dta[med2s_wtype], _dta[med2s_wexp].
 *         Draws files are stamped med2s_rev "1.1.0". Fix: a quoted saving()
@@ -97,6 +106,7 @@ program define med2s_ci, rclass
         local pe_`s' = r(`s')
         local statlist `statlist' `s'=r(`s')
     }
+    local Nobs = r(N)
     local pe_lowsignal = r(lowsignal)
     local pe_sshare_ret = r(sshare)
     foreach s in sig_d sig_se sig_t sig_F sig_G {
@@ -104,38 +114,75 @@ program define med2s_ci, rclass
     }
     if ("`adjust'" == "placebo") local statlist `statlist' lowsignal=r(lowsignal)
 
+    local dnames `stats' `momstats'
+    if ("`adjust'" == "placebo") local dnames `dnames' lowsignal
+    _med2s_nlev `cluster' if `touse'
+    local ncl = r(n)
+
     if (`seed' != 0) set seed `seed'
-    display as txt _n "running `reps' cluster-bootstrap reps (adjust: `adjust')..."
     preserve
         qui keep if `touse'
-        display as txt "  (one dot per `dots' reps; `reps' reps total)"
-        * draws stored as double via saving(, double); simulate's default
-        * in-memory storage is float
+        *-> 1.1.1: our own replication loop (was simulate). Same draws: one
+        *   med2s_bs call per rep, in order, nothing else touching the RNG.
+        *   rc = med2s's return code in the rep (0 = ran); a rep that ran can
+        *   still have b undefined (v1 <= v0), which is not a failure.
+        tempname pf
         tempfile simdraws
-        simulate `statlist', reps(`reps') dots(`dots') nolegend ///
-            saving(`simdraws', double): ///
-            med2s_bs `wpass', outcome(`outcome') mediator(`mediator') ///
-            absorb(`absorb') treatment(`treatment') cluster(`cluster') `passopts' `nolean'
+        postfile `pf' double(`dnames') long rc using `simdraws'
+        if (`dots' > 0) display as txt _n "Bootstrap replications (" as res `reps' ///
+            as txt "; one dot per `dots', x = a failed rep)"
+        local bad = 0
+        local nmark = 0
+        forvalues r = 1/`reps' {
+            capture quietly med2s_bs `wpass', outcome(`outcome') mediator(`mediator') ///
+                absorb(`absorb') treatment(`treatment') cluster(`cluster') `passopts' `nolean'
+            local rc = _rc
+            if (`rc' == 1) error 1
+            if (`rc' == 0) local rc = r(rc)
+            local post ""
+            foreach s of local dnames {
+                if (`rc' == 0) local post `post' (r(`s'))
+                else           local post `post' (.)
+            }
+            post `pf' `post' (`rc')
+            if (`dots' > 0) {
+                if (`rc' != 0) local bad = 1
+                if (mod(`r', `dots') == 0 | `r' == `reps') {
+                    if (`bad') display as error "x" _c
+                    else       display as txt "." _c
+                    local bad = 0
+                    local ++nmark
+                    if (mod(`nmark', 50) == 0 & `r' < `reps') display as txt %7.0f `r'
+                }
+            }
+        }
+        if (`dots' > 0) display ""
+        postclose `pf'
         qui use `simdraws', clear
 
         local lo = (100 - `level')/2
         local hi = 100 - `lo'
         qui count if !missing(total)
         local nvalid = r(N)
-
-        display as txt _n "{hline 84}"
-        display as txt "med2s 1.1.0 -- cluster bootstrap (`nvalid' of `reps' reps ran, `level'% percentile CI, adjust `adjust')"
-        if ("`weight'" != "") display as txt "weights: [`weight' `exp'], constant within unit"
-        display as txt "{hline 84}"
-        display as txt %-28s "quantity" %11s "estimate" %11s "boot SE" %11s "CI low" %11s "CI high" %7s "valid"
-        foreach s of local stats {
-            _med2s_ci_row `s', pe(`pe_`s'') lo(`lo') hi(`hi') adjust(`adjust')
-            return scalar `s'     = `pe_`s''
-            return scalar `s'_bse = r(bse)
-            return scalar `s'_lo  = r(lo)
-            return scalar `s'_hi  = r(hi)
+        qui count if rc != 0
+        local nfail = r(N)
+        local nund = 0
+        if ("`adjust'" == "placebo") {
+            qui count if rc == 0 & missing(b_dev)
+            local nund = r(N)
         }
-        display as txt "{hline 84}"
+
+        foreach s of local stats {
+            _med2s_ci_stat `s', lo(`lo') hi(`hi')
+            local bse_`s' = r(bse)
+            local lo_`s'  = r(lo)
+            local hi_`s'  = r(hi)
+            local nv_`s'  = r(nv)
+            return scalar `s'     = `pe_`s''
+            return scalar `s'_bse = `bse_`s''
+            return scalar `s'_lo  = `lo_`s''
+            return scalar `s'_hi  = `hi_`s''
+        }
         local d_bse = .
         local d_lo  = .
         local d_hi  = .
@@ -165,37 +212,66 @@ program define med2s_ci, rclass
                 }
                 if (`pe_sig_se' < . & `d_bse' < . & `d_bse' > 0) local se_ratio = `pe_sig_se'/`d_bse'
             }
-            display as txt %-28s "signal d = v1 - v0" as res %11.4f `pe_sig_d' %11.4f `d_bse' ///
-                %11.4f `d_lo' %11.4f `d_hi' %7.0f `d_nv'
-            display as txt "  analytic: se " as res %9.4f `pe_sig_se' as txt "  t_d " as res %6.2f `pe_sig_t' ///
-                as txt "  F_d " as res %8.2f `pe_sig_F' as txt "   analytic/bootstrap SE " as res %6.3f `se_ratio'
-            if (`sigc' < .) {
-                display as txt "  one-sided bootstrap bound for d (" as res %4.1f 100*normal(-`sigc') ///
-                    as txt " pctile) " as res %9.4f `d_lo1s' as txt ": " ///
-                    cond(`boot_low' == 1, "LOW SIGNAL", cond(`boot_low' == 0, "ok", "n/a"))
+        }
+
+        *-> 1.1.1: compact display
+        local vlev = inlist("`version'", "levels", "both")
+        display as txt _n "Mediation, cluster bootstrap" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
+        display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
+        display as txt "Mediator:  " as res abbrev("`mediator'", 32) as txt _col(49) "Replications" _col(67) "= " as res %10.0fc `reps'
+        if ("`weight'" != "") display as txt "Treatment: " as res abbrev("`treatment'", 32) as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
+        else display as txt "Treatment: " as res abbrev("`treatment'", 32)
+        display as txt "{hline 13}{c TT}{hline 64}"
+        local cih "[`level'% percentile CI]"
+        display as txt _col(14) "{c |}" _col(18) "Estimate" _col(30) "Boot SE" _col(`=37 + floor((22 - udstrlen("`cih'"))/2)') "`cih'" _col(60) "Valid reps"
+        display as txt "{hline 13}{c +}{hline 64}"
+        local i = 0
+        foreach s in total dev_nie dev_nde a b_dev b_lev lev_nie lev_nde {
+            local inlist : list posof "`s'" in stats
+            if (!`inlist') continue
+            if ("`s'" == "b_lev") display as txt "{hline 13}{c +}{hline 64}"
+            local nm = cond("`s'" == "total", "Total", cond("`s'" == "dev_nie", "NIE", ///
+                cond("`s'" == "dev_nde", "NDE", cond("`s'" == "a", "a-path", ///
+                cond("`s'" == "b_dev", "b-path", cond("`s'" == "b_lev", "b levels", ///
+                cond("`s'" == "lev_nie", "NIE levels", "NDE levels")))))))
+            _med2s_trow "`nm'" `pe_`s'' `bse_`s'' `lo_`s'' `hi_`s'', n(`nv_`s'')
+        }
+        if ("`adjust'" == "placebo") {
+            display as txt "{hline 13}{c +}{hline 64}"
+            _med2s_trow "signal d" `pe_sig_d' `d_bse' `d_lo' `d_hi', n(`d_nv')
+        }
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if ("`adjust'" == "placebo") {
+            display as txt "Placebo-adjusted b (gap `adjgap', k `adjk'). t_d = " as res strtrim(string(`pe_sig_t', "%4.2f")) _c
+            if (`sigc' < .) display as txt "; " strtrim(string(100*normal(-`sigc'), "%4.0f")) "% bootstrap bound for d = " ///
+                as res strtrim(string(`d_lo1s', "%9.3g")) as txt "."
+            else display as txt "."
+            if (`pe_lowsignal' == 1) {
+                display as error "b-path not identified at the point estimate (t_d < `sigc' or d <= 0)."
             }
-            display as txt "{hline 84}"
-            qui summarize lowsignal
-            display as txt "Low-signal flag (t_d < " cond(`sigc' < ., "`sigc'", "off") ///
-                cond(`minsignal' > 0, " or share < `minsignal'", "") ", or undefined) in " ///
-                as res %4.1f 100*r(mean) ///
-                as txt "% of reps (point estimate: " cond(`pe_lowsignal', "LOW SIGNAL", "ok") ")."
-            if (`pe_sig_G' < 100 & `sigc' < .) {
-                display as txt "Only " as res `pe_sig_G' as txt " clusters: the analytic t_d flag is liberal below ~700 clusters"
-                display as txt "(false pass ~6% at 136, ~10% at 34); below ~100 read the bootstrap bound above"
-                display as txt "(itself ~8% at 34 clusters)."
+            else if (`boot_low' == 1 & `pe_sig_G' < 100) {
+                display as error "Bootstrap bound for d <= 0 with < 100 clusters: b-path not identified."
             }
-            display as txt "The flag is a label: the intervals above are unconditional."
-            display as txt "Adjusted quantities have no naive SE; these bootstrap intervals are the inference."
+            if (`nund' > 0) {
+                display as txt "b, NIE, NDE undefined (d <= 0) in " as res `nund' as txt " of " as res `reps' ///
+                    as txt " reps; CIs use the other " as res `reps' - `nund' - `nfail' as txt "."
+            }
         }
         else {
-            display as error "adjust(none): the unadjusted within b-path is diluted by the mediator's ordinary"
-            display as error "variation; these intervals cover that biased quantity."
+            display as error "adjust(none): b-path biased toward the mediator's ordinary variation."
         }
-        display as txt "Cluster bootstrap over `cluster', re-running every first stage per rep."
-        display as txt "Cluster at the level treatment is assigned, or the intervals are too narrow."
-        display as txt "{hline 84}"
+        if (`nfail' > 0) {
+            qui levelsof rc if rc != 0, local(rcs)
+            local rcl ""
+            foreach c of local rcs {
+                qui count if rc == `c'
+                local rcl "`rcl' r(`c') x`r(N)'"
+            }
+            display as error "`nfail' rep(s) failed and were dropped:`rcl'."
+        }
         return scalar nvalid = `nvalid'
+        return scalar nfail  = `nfail'
+        return scalar nundef = `nund'
         return scalar lowsignal = `pe_lowsignal'
         return scalar sshare_pe = `pe_sshare_ret'
         return scalar sigcrit = `sigc'
@@ -225,7 +301,7 @@ program define med2s_ci, rclass
                     qui gen double pe_`s' = `pe_`s''
                 }
             }
-            char _dta[med2s_rev]    "1.1.0"
+            char _dta[med2s_rev]    "1.1.1"
             char _dta[med2s_wtype]  "`weight'"
             char _dta[med2s_wexp]   `"`exp'"'
             char _dta[med2s_adjust] "`adjust'"
@@ -247,13 +323,13 @@ program define med2s_ci, rclass
             char _dta[med2s_singletons] "`skchar'"
             char _dta[med2s_call]   "outcome(`outcome') mediator(`mediator') absorb(`absorb') treatment(`treatment') cluster(`cluster') adjust(`adjust') adjgap(`adjgap') adjk(`adjk') anticipation(`anticipation') minsignal(`minsignal') sigcrit(`sigc') version(`version')"
             qui save `savefile', `savereplace'
-            display as txt `"bootstrap draws saved to `savefile'"'
+            display as txt `"Draws saved to `savefile'."'
         }
     restore
 end
 
-program define _med2s_ci_row, rclass
-    syntax name, PE(string) LO(real) HI(real) ADJUST(string)
+program define _med2s_ci_stat, rclass
+    syntax name, LO(real) HI(real)
     local s `namelist'
     qui count if !missing(`s')
     local nv = r(N)
@@ -267,22 +343,8 @@ program define _med2s_ci_row, rclass
         local cl = r(r1)
         local ch = r(r2)
     }
-    local adjlab "adjusted"
-    if ("`adjust'" != "placebo") local adjlab "UNADJUSTED"
-    local nm "`s'"
-    if ("`s'" == "total")         local nm "total"
-    if ("`s'" == "a")             local nm "a-path"
-    if ("`s'" == "b_dev")         local nm "b-path (within, `adjlab')"
-    if ("`s'" == "dev_nde")       local nm "NDE (direct)"
-    if ("`s'" == "dev_nie")       local nm "NIE (indirect)"
-    if ("`s'" == "b_dev_unadj")   local nm "  b-path unadjusted"
-    if ("`s'" == "dev_nie_unadj") local nm "  NIE unadjusted"
-    if ("`s'" == "sshare")        local nm "  signal share"
-    if ("`s'" == "b_lev")         local nm "b-path levels (cmp)"
-    if ("`s'" == "lev_nde")       local nm "levels NDE (cmp)"
-    if ("`s'" == "lev_nie")       local nm "levels NIE (cmp)"
-    display as txt %-28s "`nm'" as res %11.4f `pe' %11.4f `bse' %11.4f `cl' %11.4f `ch' %7.0f `nv'
     return scalar bse = `bse'
     return scalar lo  = `cl'
     return scalar hi  = `ch'
+    return scalar nv  = `nv'
 end

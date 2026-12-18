@@ -72,7 +72,11 @@ pre-periods, or treatment that switches off.
 
 `med2s_ci` stores each quantity *s* with `r(s_bse)`, `r(s_lo)`, `r(s_hi)` and
 `r(s_nv)`, plus `r(d_lo1s)` and `r(boot_lowsignal)` (the bootstrap signal
-flag) and `r(se_ratio)` (analytic over bootstrap se of $d$).
+flag), `r(se_ratio)` (analytic over bootstrap se of $d$), `r(nvalid)`
+(replications with a Total), `r(nundef)` (replications that ran with $b$
+undefined) and `r(nfail)` (replications in which `med2s` failed). The draws
+file has one row per replication, with `rc`, `med2s`'s return code in it
+(0 = ran). See [undefined replications](../guide/inference.md#undefined-replications).
 
 `med2s_diag` stores `r(ant_*)`, `r(ant_flag)`, `r(placebo)` (matrix),
 `r(trend_*)`, `r(trend_flag)`, `r(growth_*)` (including `r(growth_flag)` and `r(growth_dir)`)

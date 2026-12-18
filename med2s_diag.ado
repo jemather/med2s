@@ -1,5 +1,10 @@
-*! med2s_diag 1.1.0  2026-12-14  med2s package
+*! med2s_diag 1.1.1  2026-12-16  med2s package
 *
+* 1.1.1  Compact display: header with obs, clusters, units; one short table
+*        per test and a one-line verdict. Interpretive text moved to the help
+*        file. Placebo grid shows N, b_pl, t_d, b_adj, NIE (headline window
+*        starred); se, signal share, adoption index and pre-periods stay in
+*        r(placebo). Results unchanged.
 * 1.1.0  Weights: [pweight|aweight], with med2s's rules (_med2s_wcheck:
 *      nonnegative, constant within unit, weight-0 units out).
 *      - anticipation: did2s with weights (weighted first stage; ATT = weighted
@@ -178,12 +183,18 @@ program define med2s_diag, rclass
         x(`x') covars(`covars') covarsm(`covarsm') anticipation(`anticipation') ///
         sigcrit(`sigcrit') `keepsingletons'
 
-    display as txt _n "{hline 78}"
-    display as txt "med2s_diag 1.1.0 -- tests: `tests'"
-    display as txt "  outcome `outcome'   mediator `mediator'   cluster `cluster'" ///
-        cond(`anticipation' > 0, "   anticipation(`anticipation'): `antic_n' rows excluded", "")
-    if ("`weight'" != "") display as txt "  weights: [`weight' `exp'], constant within `unitvar'"
-    display as txt "{hline 78}"
+    *-> 1.1.1: compact display, estimation-table style
+    qui count if `touse'
+    local Nobs = r(N)
+    _med2s_nlev `clnum' if `touse'
+    local ncl = r(n)
+    _med2s_nlev `unitvar' if `touse'
+    local nun = r(n)
+    display as txt _n "med2s diagnostics" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
+    display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
+    display as txt "Mediator:  " as res abbrev("`mediator'", 32) as txt _col(49) "Units" _col(67) "= " as res %10.0fc `nun'
+    if ("`weight'" != "") display as txt "Treatment: " as res abbrev("`treatment'", 32) as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
+    else display as txt "Treatment: " as res abbrev("`treatment'", 32)
 
     local want_ant : list posof "anticipation" in tests
     local want_pl  : list posof "placebo" in tests
@@ -217,22 +228,16 @@ program define med2s_diag, rclass
         }
         local ant_flag = (`ant_total_p' < 0.025 | `ant_a_p' < 0.025)
 
-        display as txt _n "ANTICIPATION: pre-adoption ATTs, the `antk' period(s) just before " ///
+        display as txt _n "Anticipation: ATT in the `antk' period(s) before " ///
             cond(`anticipation' > 0, "the anticipation window", "adoption") " (" as res `ant_n' as txt " rows)"
-        display as txt %-24s "" %11s "ATT" %11s "se" %9s "z" %9s "p"
-        display as txt %-24s "  Y  (pl_total)" as res %11.4f `ant_total' %11.4f `ant_total_se' ///
-            %9.2f `ant_total_z' %9.4f `ant_total_p'
-        display as txt %-24s "  M  (pl_a)" as res %11.4f `ant_a' %11.4f `ant_a_se' ///
-            %9.2f `ant_a_z' %9.4f `ant_a_p'
-        if (`ant_flag') {
-            display as error "  -> ANTICIPATION: a pre-adoption shift (either p < 0.025). Raise anticipation()."
-            display as error "     Anticipation left in the untreated rows biases the a-path ~10% per period."
-        }
-        else {
-            display as txt "  -> no pre-adoption shift detected. Power is low when only M anticipates"
-            display as txt "     (<45% in M3a): this does not license anticipation(0). Set p generously."
-        }
-        display as txt "  se: did2s first-stage-corrected, clustered on `cluster'. Flag: either p < 0.025."
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(23) "ATT" _col(30) "Std err" _col(46) "z" _col(54) "P>|z|"
+        display as txt "{hline 13}{c +}{hline 64}"
+        _med2s_trow "Y" `ant_total' `ant_total_se' `ant_total_z' `ant_total_p', fmt(%9.0g %9.0g %9.2f %9.3f)
+        _med2s_trow "M" `ant_a' `ant_a_se' `ant_a_z' `ant_a_p', fmt(%9.0g %9.0g %9.2f %9.3f)
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if (`ant_flag') display as error "Pre-adoption shift (p < .025): raise anticipation()."
+        else display as txt "No shift detected (flag: p < .025); low power: set anticipation() generously."
         foreach v in total a {
             return scalar ant_`v'    = `ant_`v''
             return scalar ant_`v'_se = `ant_`v'_se'
@@ -272,20 +277,20 @@ program define med2s_diag, rclass
             display as error "placebo grid: every (gap, k) window failed"
             exit 2000
         }
-        display as txt _n "PLACEBO GRID (robustness: b_adj should be stable across windows)"
-        display as txt %4s "gap" %4s "k" %7s "N" %9s "b_pl" %8s "se" %8s "signal" %7s "t_d" ///
-            %9s "b_adj" %9s "NIE" %10s "adopt_idx" %6s "npre"
-        display as txt %8s "treated" %7s "" as res %9.4f `real_b' as txt %8s "" %8s "" %7s "" ///
-            %9s "" %9s "" as res %10.2f `real_aix' %6.1f `real_npre' as txt "   (b_pl col: unadjusted b)"
+        display as txt _n "Placebo grid: b should be stable across windows"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt %5s "gap" %5s "k" _col(14) "{c |}" %11s "N" %11s "b_pl" %11s "t_d" %11s "b_adj" %11s "NIE"
+        display as txt "{hline 13}{c +}{hline 64}"
+        display as txt %12s "treated" " {c |}" %11s "" as res "  " %9.0g `real_b'
         local nr = rowsof(`P')
         forvalues i = 1/`nr' {
-            display as res %4.0f `P'[`i',1] %4.0f `P'[`i',2] %7.0f `P'[`i',3] %9.4f `P'[`i',4] ///
-                %8.4f `P'[`i',5] %8.3f `P'[`i',6] %7.2f `P'[`i',7] %9.4f `P'[`i',8] ///
-                %9.4f `P'[`i',9] %10.2f `P'[`i',10] %6.1f `P'[`i',11]
+            local star = cond(`P'[`i',1] == `adjgap' & `P'[`i',2] == `adjk', "*", "")
+            display as txt %5.0f `P'[`i',1] %5.0f `P'[`i',2] %-2s "`star'" " {c |}" ///
+                as res %11.0fc `P'[`i',3] "  " %9.0g `P'[`i',4] "  " %9.2f `P'[`i',7] ///
+                "  " %9.0g `P'[`i',8] "  " %9.0g `P'[`i',9]
         }
-        display as txt "  b_pl ~ 0: ordinary mediator variation does not move Y (the adjustment"
-        display as txt "  disattenuates); b_pl ~ treated b: it does (little adjustment). gap counts from"
-        display as txt "  the start of the anticipation window. Headline window: gap `adjgap', k `adjk'."
+        display as txt "{hline 13}{c BT}{hline 64}"
+        display as txt "* headline window. b_pl: slope on placebo rows (treated: unadjusted b)."
         return matrix placebo = `P'
     }
 
@@ -356,47 +361,33 @@ program define med2s_diag, rclass
             local growth_esdiff = max(reldif(`es_a', `growth_a_slope'), reldif(`es_n', `growth_nde_slope'))
         }
 
-        display as txt _n "UNIT TRENDS: unit-specific linear trends in untreated-row first-stage residuals"
-        display as txt %-24s "" %9s "F" %9s "t" %10s "p" %10s "share"
-        display as txt %-24s "  M (gate)" as res %9.3f `trend_m_f' %9.2f `trend_m_t' %10.4f `trend_m_p' %10.3f `trend_m_share'
-        display as txt %-24s "  Y" as res %9.3f `trend_y_f' %9.2f `trend_y_t' %10.4f `trend_y_p' %10.3f `trend_y_share'
-        display as txt "  unit trend slopes, Y on M: slope (beta) " as res %8.4f `trend_slope' ///
-            as txt "   corr " as res %6.3f `trend_corr' as txt "   (" as res `trend_nunits' as txt " units)"
+        local tref = cond(`trend_ref' == 1, "t(`=`trend_G'-1'), clustered", "F(`trend_m_q', `trend_m_dfr')")
+        display as txt _n "Unit trends in untreated residuals (`tref')"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(25) "F" _col(35) "t" _col(42) "P-value"
+        display as txt "{hline 13}{c +}{hline 64}"
+        _med2s_trow "M" `trend_m_f' `trend_m_t' `trend_m_p', fmt(%9.2f %9.2f %9.3f)
+        _med2s_trow "Y" `trend_y_f' `trend_y_t' `trend_y_p', fmt(%9.2f %9.2f %9.3f)
+        display as txt "{hline 13}{c BT}{hline 64}"
         if (`trend_flag') {
-            display as error "  -> UNIT TRENDS IN M (p < 0.05). They inflate treated-row mediator variance and"
-            display as error "     attenuate the adjusted b-path toward beta, with the signal flag silent"
-            display as error "     (M4: b_hat = (b + beta*x)/(1 + x), x rising with F - 1). Report as a"
-            display as error "     limitation; the calibration constant is DGP-specific, so no correction is"
-            display as error "     applied here."
+            display as error "Unit trends in M (p < .05): b biased toward " ///
+                strtrim(string(`trend_slope', "%9.3g")) " (Y-on-M trend slope). Report as a limitation."
         }
-        else display as txt "  -> no unit trends detected in M."
-        if (`trend_ref' == 1) display as txt "  reference: cluster-robust t(" as res `trend_G' - 1 ///
-            as txt "), " as res `trend_G' as txt " clusters of units (unit trends share cluster shocks)"
-        else display as txt "  reference: F(" as res `trend_m_q' as txt ", " as res `trend_m_dfr' ///
-            as txt "); share is not comparable across panel lengths, F is."
-        display as txt "  Read this test after anticipation() is settled: unmodelled anticipation"
-        display as txt "  alone looks like a unit trend (the test fired 12-17% under anticipation in M7)."
+        else display as txt "No unit trends in M (flag: p < .05)."
 
-        display as txt _n "JOINT GROWTH: event-time slopes over " as res `growth_ne' as txt " event times" ///
-            "   (se: did2s-corrected, clustered on `cluster')"
-        display as txt %-24s "" %11s "slope" %10s "se" %9s "p" %11s "growth/pd"
-        display as txt %-24s "  a-path profile" as res %11.4f `growth_a_slope' %10.4f `growth_a_se' ///
-            %9.4f `growth_a_p' %11.3f `growth_a_rate'
-        display as txt %-24s "  direct-effect profile" as res %11.4f `growth_nde_slope' %10.4f `growth_nde_se' ///
-            %9.4f `growth_nde_p' %11.3f `growth_nde_rate'
+        display as txt _n "Joint growth over " as res `growth_ne' as txt " event times"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(21) "Slope" _col(30) "Std err" _col(42) "P>|z|"
+        display as txt "{hline 13}{c +}{hline 64}"
+        _med2s_trow "a-path" `growth_a_slope' `growth_a_se' `growth_a_p', fmt(%9.0g %9.0g %9.3f)
+        _med2s_trow "direct" `growth_nde_slope' `growth_nde_se' `growth_nde_p', fmt(%9.0g %9.0g %9.3f)
+        display as txt "{hline 13}{c BT}{hline 64}"
         if (`growth_flag' == 1) {
-            display as error "  -> JOINT GROWTH (both slopes p < 0.05). The mediator shift and the direct"
-            display as error "     effect both change with event time; the within b-path absorbs part of the"
-            display as error "     direct effect's drift. Predicted direction of the b-path bias: " ///
-                cond(`growth_dir' > 0, "UPWARD", "DOWNWARD") "."
-            display as error "     Report as a limitation; the flag detects the condition, not its size."
+            display as error "Joint growth (both p < .05): b biased " ///
+                cond(`growth_dir' > 0, "upward", "downward") ". Report as a limitation."
         }
-        else if (`growth_flag' == 0) {
-            display as txt "  -> no joint growth detected. One profile growing alone did not bias b (M4, M7)."
-        }
-        else display as txt "  -> joint-growth test not computed (fewer than 3 event times, or b undefined)."
-        display as txt "  Flag: both slopes p < 0.05, two-sided (intersection-union). The direct-effect"
-        display as txt "  slope's se includes the sampling error of b (delta method)."
+        else if (`growth_flag' == 0) display as txt "No joint growth (flag: both p < .05)."
+        else display as txt "Not computed: fewer than 3 event times, or b undefined."
 
         foreach s in trend_m_share trend_y_share trend_m_f trend_y_f trend_m_p trend_y_p trend_corr trend_slope trend_nunits ///
             trend_ref trend_G trend_m_t trend_y_t trend_flag growth_ne growth_a_slope growth_nde_slope growth_a_rate growth_nde_rate ///
@@ -414,22 +405,13 @@ program define med2s_diag, rclass
         foreach s in G G_treated units G_eff hhi nested {
             local cl_`s' = r(`s')
         }
-        display as txt _n "CLUSTERS (`cluster')"
-        display as txt "  clusters G " as res `cl_G' as txt "   with treated rows " as res `cl_G_treated' ///
-            as txt "   units " as res `cl_units' as txt "   effective G (1/HHI of " ///
-            cond("`weight'" != "", "weight", "row") " shares) " ///
-            as res %7.1f `cl_G_eff'
-        if (!`cl_nested') display as error "  -> units are not nested in clusters: some unit appears in more than one cluster."
-        display as txt "  Cluster at the level treatment is assigned: resampling below it gave NIE"
-        display as txt "  coverage .29-.93 in M2. At the right level coverage was nominal from"
-        display as txt "  G = 20 with equal-sized clusters, and 1-2 points light below G ~ 200 when"
-        display as txt "  sizes are skewed (effective G well below G). The signal flag's analytic t_d"
-        display as txt "  is calibrated from ~700 clusters (M6); below ~100 read med2s_ci's bootstrap bound."
+        display as txt _n "Clusters: " as res `cl_G' as txt " (" as res `cl_G_treated' ///
+            as txt " with treated rows); effective " as res %4.1f `cl_G_eff' as txt "."
+        if (!`cl_nested') display as error "Units are not nested in clusters: some unit is in more than one."
         foreach s in G G_treated units G_eff hhi nested {
             return scalar cl_`s' = `cl_`s''
         }
     }
-    display as txt "{hline 78}"
     return scalar anticipation = `anticipation'
     return scalar antic_n = `antic_n'
     return local tests "`tests'"

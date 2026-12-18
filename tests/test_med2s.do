@@ -1,5 +1,7 @@
 *------------------------------------------------------------------------------
-* test_med2s.do  --  med2s 1.1.0 package test, REVISION r3 (2026-12-14)
+* test_med2s.do  --  med2s 1.1.1 package test, REVISION r4 (2026-12-16)
+*   r4  draws stamp 1.1.1; med2s_ci's own loop: rc in the draws, r(nundef),
+*       r(nfail) (B); a panel where some reps fail (B)
 *   r3  draws stamp 1.1.0; weights are tested in tests/test_med2s_weights.do
 *   r2  singleton screen (S); hand checks run with keepsingletons
 *
@@ -27,7 +29,7 @@
 clear all
 set more off
 version 16
-display as txt "test_med2s.do r3"
+display as txt "test_med2s.do r4"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -400,13 +402,20 @@ qui med2s_ci, outcome(y) mediator(m) absorb(unit time) treatment(d) cluster(stat
     reps(50) seed(123) dots(0) saving(`dr1')
 local lo1 = r(dev_nie_lo)
 local nv = r(nvalid)
+local nfail1 = r(nfail)
+local nund1 = r(nundef)
 qui med2s_ci, outcome(y) mediator(m) absorb(unit time) treatment(d) cluster(state) ///
     reps(50) seed(123) dots(0) saving(`dr2')
 _t "W med2s_ci: 50 valid reps, identical with the same seed" (`nv' == 50 & `lo1' == r(dev_nie_lo))
 preserve
 use `dr1', clear
 local rev : char _dta[med2s_rev]
-_t "W draws file has 50 reps and is stamped 1.1.0" (_N == 50 & "`rev'" == "1.1.0")
+_t "W draws file has 50 reps and is stamped 1.1.1" (_N == 50 & "`rev'" == "1.1.1")
+qui count if rc == 0
+local nrc0 = r(N)
+qui count if rc == 0 & missing(b_dev)
+_t "B draws carry rc = 0 on every rep; r(nfail) 0; r(nundef) = reps with b missing" ///
+    (`nrc0' == 50 & `nfail1' == 0 & `nund1' == r(N))
 restore
 capture noisily med2s_report `dr1'
 _t "W med2s_report runs" (_rc == 0)
@@ -414,5 +423,33 @@ capture noisily med2s_sens using `dr1'
 _t "W med2s_sens runs" (_rc == 0)
 
 *==============================================================================
+*-> B: a panel with 2 treated clusters of 40; reps that draw neither fail
+*   (no pseudo-treated rows, r(2000)) and must be recorded, not hidden
+preserve
+clear
+set seed 77
+set obs 40
+gen st = _n
+gen adopt = cond(_n <= 2, 6 + _n, .)
+expand 5
+bysort st: gen unit = st*10 + _n
+expand 12
+bysort unit: gen year = _n
+gen d = !missing(adopt) & year >= adopt
+gen double m = d*(1 + rnormal()) + rnormal()
+gen double y = 0.8*m + 0.5*d + rnormal()
+tempfile drf
+qui med2s_ci, outcome(y) mediator(m) absorb(unit year) treatment(d) cluster(st) ///
+    reps(50) seed(4242) dots(0) saving(`drf')
+local nf = r(nfail)
+local nvf = r(nvalid)
+use `drf', clear
+qui count if rc != 0
+local nrc = r(N)
+qui count if rc != 0 & !missing(total)
+_t "B failed reps: r(nfail) > 0 = draws with rc != 0, all missing; nvalid = the rest" ///
+    (`nf' > 0 & `nf' == `nrc' & r(N) == 0 & `nvf' == 50 - `nf')
+restore
+
 display as txt _n "test_med2s.do: $T_N checks, $T_FAIL failed, $T_SKIP skipped"
 if ($T_FAIL > 0) exit 9

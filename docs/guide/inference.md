@@ -16,6 +16,28 @@ skewed cluster sizes it ran 1–2 points light below about 200 clusters, mostly
 in the NDE. Report $G$; `med2s_diag, tests(clusters)` counts clusters, treated
 clusters, units and the effective number of clusters.
 
+## Undefined replications
+
+In a replication whose resampled $d = v_1 - v_0$ is zero or negative, the
+adjusted b-path, and with it the NIE and NDE, is undefined and stored as
+missing. The replication still ran, so this is not an error, and Total and
+$a$ are computed as usual. `med2s_ci` counts these replications in a note
+under its table (`r(nundef)`), and the *Valid reps* column shows how many
+replications each interval uses. The $b$, NIE and NDE percentiles are taken
+over the replications in which $b$ is defined, so they condition on $d > 0$
+in the resample.
+
+The share of undefined replications grows as $t_d$ falls: none or almost none
+at a strong signal, a sizeable fraction near or below the signal cutoff.
+More replications do not change that share. A large share means the b-path is
+weakly identified; when the signal flag fires, report the mediator as not
+identified rather than leaning on its interval.
+
+A replication in which `med2s` fails (for example, a resample that draws no
+treated cluster) is marked `x` in the progress dots, stored with its return
+code in the draws variable `rc`, counted in `r(nfail)` and left out of every
+interval.
+
 ## Small numbers of clusters
 
 The analytic $\widehat{\mathrm{se}}(d)$ behind the signal flag ignores
