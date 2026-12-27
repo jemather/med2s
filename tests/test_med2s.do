@@ -1,5 +1,6 @@
 *------------------------------------------------------------------------------
-* test_med2s.do  --  med2s 1.1.1 package test, REVISION r4 (2026-12-16)
+* test_med2s.do  --  med2s 1.1.1 package test, REVISION r5 (2026-12-27)
+*   r5  one treated cluster (G): what a bootstrap draw sees when it picks one
 *   r4  draws stamp 1.1.1; med2s_ci's own loop: rc in the draws, r(nundef),
 *       r(nfail) (B); a panel where some reps fail (B)
 *   r3  draws stamp 1.1.0; weights are tested in tests/test_med2s_weights.do
@@ -25,11 +26,13 @@
 *      pseudo-treated rows, bpath()
 *   W  workflow: med2s_diag, med2s_ci (reproducible with seed()), saving(),
 *      med2s_report, med2s_sens
+*   G  one treated cluster: point estimates returned, clustered SE 0, t_d
+*      missing, flagged; med2s_ci runs
 *------------------------------------------------------------------------------
 clear all
 set more off
 version 16
-display as txt "test_med2s.do r4"
+display as txt "test_med2s.do r5"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -449,6 +452,28 @@ local nrc = r(N)
 qui count if rc != 0 & !missing(total)
 _t "B failed reps: r(nfail) > 0 = draws with rc != 0, all missing; nvalid = the rest" ///
     (`nf' > 0 & `nf' == `nrc' & r(N) == 0 & `nvf' == 50 - `nf')
+restore
+
+*==============================================================================
+* G  one treated cluster: the example panel cut to state 1 (treated) and the
+*   never-treated states 31-40 (660 rows, 11 clusters). A bootstrap draw that
+*   picks one treated cluster is this computation. Python and R are tested
+*   against the same panel (med2s-py tests/stata/stata_g1_reference.do).
+*==============================================================================
+preserve
+import delimited using `"$MED2S_REPO/examples/med2s_example.csv"', clear asdouble
+qui keep if state == 1 | state >= 31
+capture noisily med2s, outcome(y) mediator(m) absorb(unit year) treatment(d) cluster(state)
+local rc = _rc
+_t "G one treated cluster: med2s runs, Total, a, b, NIE, NDE returned" ///
+    (`rc' == 0 & !missing(r(total)) & !missing(r(a)) & !missing(r(b_dev)) ///
+     & !missing(r(dev_nie)) & !missing(r(dev_nde)))
+_t "G one treated cluster: b_pl_se 0, sig_G 1, sig_se missing, lowsignal 1" ///
+    (r(b_pl_se) == 0 & r(sig_G) == 1 & missing(r(sig_se)) & r(lowsignal) == 1)
+qui med2s_ci, outcome(y) mediator(m) absorb(unit year) treatment(d) cluster(state) ///
+    reps(50) seed(4242) dots(0)
+_t "G one treated cluster: med2s_ci runs; nvalid + nfail = 50, nvalid > 0" ///
+    (r(nvalid) > 0 & r(nvalid) + r(nfail) == 50)
 restore
 
 display as txt _n "test_med2s.do: $T_N checks, $T_FAIL failed, $T_SKIP skipped"
