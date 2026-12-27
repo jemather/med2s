@@ -1,5 +1,5 @@
-*! _med2s_trow 1.1.1  2026-12-16  med2s package
-*  1.1.1  new. One row of a med2s results table: a right-aligned label, a
+*! _med2s_trow 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) new. One row of a med2s results table: a right-aligned label, a
 *         vertical rule, then each value in an 11-wide %9.0g column (as regress); n()
 *         appends a count in %11.0fc. fmt() takes one format per value; the
 *         last one repeats. Shared by med2s, med2s_ci, med2s_diag.

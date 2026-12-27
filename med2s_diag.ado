@@ -1,11 +1,11 @@
-*! med2s_diag 1.1.1  2026-12-16  med2s package
+*! med2s_diag 1.1.0  2026-12-16  med2s package
 *
-* 1.1.1  Compact display: header with obs, clusters, units; one short table
+* 1.1.0  (2026-12-16) Compact display: header with obs, clusters, units; one short table
 *        per test and a one-line verdict. Interpretive text moved to the help
 *        file. Placebo grid shows N, b_pl, t_d, b_adj, NIE (headline window
 *        starred); se, signal share, adoption index and pre-periods stay in
 *        r(placebo). Results unchanged.
-* 1.1.0  Weights: [pweight|aweight], with med2s's rules (_med2s_wcheck:
+* 1.1.0  (2026-12-14) Weights: [pweight|aweight], with med2s's rules (_med2s_wcheck:
 *      nonnegative, constant within unit, weight-0 units out).
 *      - anticipation: did2s with weights (weighted first stage; ATT = weighted
 *        mean residual; corrected SE with the weights), _med2s_att.
@@ -183,7 +183,7 @@ program define med2s_diag, rclass
         x(`x') covars(`covars') covarsm(`covarsm') anticipation(`anticipation') ///
         sigcrit(`sigcrit') `keepsingletons'
 
-    *-> 1.1.1: compact display, estimation-table style
+    *-> 1.1.0: compact display, estimation-table style
     qui count if `touse'
     local Nobs = r(N)
     _med2s_nlev `clnum' if `touse'

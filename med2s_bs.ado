@@ -1,7 +1,7 @@
-*! med2s_bs 1.1.1  2026-12-16  med2s package
-*  1.1.1  returns r(rc), med2s's return code in the replicate (0 = ran), so
+*! med2s_bs 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) returns r(rc), med2s's return code in the replicate (0 = ran), so
 *         med2s_ci can tell a failed rep from one whose b-path is undefined.
-*  1.1.0  [pweight|aweight] passed through to med2s; each resampled row keeps
+*  1.1.0  (2026-12-14) [pweight|aweight] passed through to med2s; each resampled row keeps
 *         its weight.
 *  1.0.0  first public release; passes keepsingletons through to med2s.
 *  dev 4.1.1  a string cluster id is relabelled too (4.0 kept it, so resampled

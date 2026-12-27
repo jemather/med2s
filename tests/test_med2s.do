@@ -1,5 +1,6 @@
 *------------------------------------------------------------------------------
-* test_med2s.do  --  med2s 1.1.1 package test, REVISION r5 (2026-12-27)
+* test_med2s.do  --  med2s 1.1.0 package test, REVISION r6 (2026-12-27)
+*   r6  versions renumbered: draws stamp 1.1.0 (1.1.1 and 1.1.2 folded into 1.1.0)
 *   r5  one treated cluster (G): what a bootstrap draw sees when it picks one
 *   r4  draws stamp 1.1.1; med2s_ci's own loop: rc in the draws, r(nundef),
 *       r(nfail) (B); a panel where some reps fail (B)
@@ -32,7 +33,7 @@
 clear all
 set more off
 version 16
-display as txt "test_med2s.do r5"
+display as txt "test_med2s.do r6"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -413,7 +414,7 @@ _t "W med2s_ci: 50 valid reps, identical with the same seed" (`nv' == 50 & `lo1'
 preserve
 use `dr1', clear
 local rev : char _dta[med2s_rev]
-_t "W draws file has 50 reps and is stamped 1.1.1" (_N == 50 & "`rev'" == "1.1.1")
+_t "W draws file has 50 reps and is stamped 1.1.0" (_N == 50 & "`rev'" == "1.1.0")
 qui count if rc == 0
 local nrc0 = r(N)
 qui count if rc == 0 & missing(b_dev)

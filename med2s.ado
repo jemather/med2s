@@ -1,11 +1,11 @@
-*! med2s 1.1.2  2026-12-27  did2s-based mediation for staggered-adoption DiD
-*  1.1.2  Display: with no placebo rows left (pl_n 0) the note says so, not
+*! med2s 1.1.0  2026-12-27  did2s-based mediation for staggered-adoption DiD
+*  1.1.0  (2026-12-27) Display: with no placebo rows left (pl_n 0) the note says so, not
 *         "d = v1 - v0 <= 0" (d is missing then). Results unchanged.
-*  1.1.1  Compact display: estimation-table header and one table (Total,
+*  1.1.0  (2026-12-16) Compact display: estimation-table header and one table (Total,
 *         NIE, NDE, a, b); one-line notes only when something applies. The
 *         naive-SE column and the placebo readouts left the display; every
 *         value is still returned in r(). Estimates unchanged.
-*  1.1.0  Weights: [pweight|aweight], treated alike. They must be constant
+*  1.1.0  (2026-12-14) Weights: [pweight|aweight], treated alike. They must be constant
 *         within each unit (unitvar(), default the first absorb() term) and
 *         nonnegative; units with weight 0 are left out. Every first stage is
 *         weighted least squares on the untreated rows; Total, a and the
@@ -301,7 +301,7 @@ program define med2s, rclass sortpreserve
     * DISPLAY
     *==========================================================================
     if (`show') {
-        *-> 1.1.1: compact display, estimation-table style. Every readout the
+        *-> 1.1.0: compact display, estimation-table style. Every readout the
         *   display drops is still returned in r().
         local vlev = inlist("`version'", "levels", "both")
         local ncl = .

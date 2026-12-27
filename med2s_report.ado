@@ -1,5 +1,5 @@
-*! med2s_report 1.1.1  2026-12-16  med2s package
-*  1.1.1  compact display that fits 78 columns: estimates on one row, CIs
+*! med2s_report 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) compact display that fits 78 columns: estimates on one row, CIs
 *         on the row below; weighted runs are starred (from the draws'
 *         _dta[med2s_wtype]); the signal-share column left the display (still
 *         in r(table) and the export). Export gains a weights column.
@@ -122,7 +122,7 @@ program define med2s_report, rclass
     restore
     matrix colnames `T' = total total_lo total_hi nie nie_lo nie_hi nde nde_lo nde_hi sshare breakdown identified t_d
 
-    * display (1.1.1): estimate row, then CI row, 78 columns
+    * display (1.1.0): estimate row, then CI row, 78 columns
     local anyw = 0
     display as txt _n "Mediation results (`lev1'% percentile CIs; breakdown share at pi = `pi')"
     display as txt "{hline 13}{c TT}{hline 64}"

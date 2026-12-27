@@ -1,5 +1,6 @@
 *------------------------------------------------------------------------------
-* test_med2s_weights.do  --  med2s 1.1.1 weights test, REVISION r3 (2026-12-16)
+* test_med2s_weights.do  --  med2s 1.1.0 weights test, REVISION r4 (2026-12-27)
+*   r4  draws stamp 1.1.0 (1.1.1 folded into 1.1.0)
 *   r3  draws stamp 1.1.1
 *   r2  D: med2s_diag with weights
 *
@@ -35,7 +36,7 @@
 clear all
 set more off
 version 16
-display as txt "test_med2s_weights.do r3"
+display as txt "test_med2s_weights.do r4"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -349,7 +350,7 @@ local wt : char _dta[med2s_wtype]
 local we : char _dta[med2s_wexp]
 local rev : char _dta[med2s_rev]
 display as txt "  draws: nvalid `wnv', wtype `wt', wexp [`we'], rev `rev'"
-_t "B weighted draws: 20 valid, stamped pweight, = w, 1.1.1" (`wnv' == 20 & "`wt'" == "pweight" & strtrim("`we'") == "= w" & "`rev'" == "1.1.1")
+_t "B weighted draws: 20 valid, stamped pweight, = w, 1.1.0" (`wnv' == 20 & "`wt'" == "pweight" & strtrim("`we'") == "= w" & "`rev'" == "1.1.0")
 restore
 local spf `"`c(tmpdir)'/med2s w test.dta"'
 capture erase `"`spf'"'

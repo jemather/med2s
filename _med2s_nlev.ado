@@ -1,5 +1,5 @@
-*! _med2s_nlev 1.1.1  2026-12-16  med2s package
-*  1.1.1  new. Number of distinct values of a variable (numeric or string)
+*! _med2s_nlev 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) new. Number of distinct values of a variable (numeric or string)
 *         over the rows in if, counted in Mata without sorting the data, and
 *         with the sort seed saved and restored: sorting (also Mata's) draws
 *         from the sort seed that breaks ties in later sorts, which moved

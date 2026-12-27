@@ -1,5 +1,5 @@
-*! med2s_ci 1.1.1  2026-12-16  med2s package
-*  1.1.1  Own replication loop instead of simulate: identical draws (same
+*! med2s_ci 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) Own replication loop instead of simulate: identical draws (same
 *         seed, same order), but simulate printed "x" / "Error occurred" for
 *         every rep with any missing statistic, including the expected reps
 *         whose b-path is undefined (d = v1 - v0 <= 0). Now x marks only a
@@ -7,8 +7,8 @@
 *         ran). Compact display: one table (Total, NIE, NDE, a, b, signal d)
 *         with a valid-reps column, and one-line notes: undefined reps,
 *         failed reps (with codes), not identified. New r(nfail), r(nundef).
-*         Draws are stamped med2s_rev "1.1.1". Estimates and CIs unchanged.
-*  1.1.0  [pweight|aweight] (see med2s): passed to the point estimate and to
+*         Draws are stamped med2s_rev "1.1.0". Estimates and CIs unchanged.
+*  1.1.0  (2026-12-14) [pweight|aweight] (see med2s): passed to the point estimate and to
 *         every replicate; draws record _dta[med2s_wtype], _dta[med2s_wexp].
 *         Draws files are stamped med2s_rev "1.1.0". Fix: a quoted saving()
 *         filename (needed for paths with spaces) failed with r(111) after
@@ -122,7 +122,7 @@ program define med2s_ci, rclass
     if (`seed' != 0) set seed `seed'
     preserve
         qui keep if `touse'
-        *-> 1.1.1: our own replication loop (was simulate). Same draws: one
+        *-> 1.1.0: our own replication loop (was simulate). Same draws: one
         *   med2s_bs call per rep, in order, nothing else touching the RNG.
         *   rc = med2s's return code in the rep (0 = ran); a rep that ran can
         *   still have b undefined (v1 <= v0), which is not a failure.
@@ -214,7 +214,7 @@ program define med2s_ci, rclass
             }
         }
 
-        *-> 1.1.1: compact display
+        *-> 1.1.0: compact display
         local vlev = inlist("`version'", "levels", "both")
         display as txt _n "Mediation, cluster bootstrap" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
         display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
@@ -301,7 +301,7 @@ program define med2s_ci, rclass
                     qui gen double pe_`s' = `pe_`s''
                 }
             }
-            char _dta[med2s_rev]    "1.1.1"
+            char _dta[med2s_rev]    "1.1.0"
             char _dta[med2s_wtype]  "`weight'"
             char _dta[med2s_wexp]   `"`exp'"'
             char _dta[med2s_adjust] "`adjust'"

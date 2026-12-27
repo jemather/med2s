@@ -1,8 +1,8 @@
-*! _med2s_sens_core 1.1.1  2026-12-16  med2s package
-*  1.1.1  compact display: 3-line header, one table (share, pi, b_S, NIE and
+*! _med2s_sens_core 1.1.0  2026-12-16  med2s package
+*  1.1.0  (2026-12-16) compact display: 3-line header, one table (share, pi, b_S, NIE and
 *         NDE with CIs), breakdown line; the valid column became a note shown
 *         only when some reps have b_S undefined. Estimates unchanged.
-*  1.1.0  shows the weight recorded in the draws (_dta[med2s_wtype],
+*  1.1.0  (2026-12-14) shows the weight recorded in the draws (_dta[med2s_wtype],
 *         _dta[med2s_wexp]); estimates unchanged.
 *  1.0.0  first public release; estimates unchanged from dev 4.0 (2026-09-22);
 *         only the version shown in the output changed.
@@ -67,7 +67,7 @@ program define _med2s_sens_core, rclass
     qui gen double `nie' = .
     qui gen double `nde' = .
 
-    *-> 1.1.1: compact display
+    *-> 1.1.0: compact display
     local fwt : char _dta[med2s_wtype]
     display as txt _n "Sensitivity to treatment-induced confounding" _col(49) "Replications" _col(67) "= " as res %10.0fc real("`freps'")
     display as txt "Mediator:  " as res abbrev("`fmed'", 32) _c

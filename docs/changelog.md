@@ -1,7 +1,25 @@
 # Changelog
 
-## 1.1.1 (in development: Stata, Python, R)
+## 1.1.0 (in development: Stata, Python, R)
 
+Everything since 1.0.0. Development builds between releases keep the
+release's number; each file's header dates its changes.
+
+- **Weights.** `med2s` and `med2s_ci` accept `[pweight]` and `[aweight]` in
+  Stata (treated alike), and `weights=` in Python and R. Weights must be constant within each unit. Every first stage
+  is weighted least squares, and the Total, a-path, b-path moments and signal
+  test are weighted. With equal weights, results are identical to 1.0.0. See
+  [Weights](guide/weights.md). `med2s_diag` takes the same weights: the
+  anticipation ATTs, the placebo grid and the joint-growth test are weighted,
+  with did2s's weighted corrected SEs. The unit-trend statistic still counts
+  each unit once, and its slope and correlation are weighted. Effective G uses
+  weight shares.
+- **Fix:** `med2s_ci` failed with r(111) after the reps when the `saving()`
+  file name was in quotes (needed for paths with spaces).
+- Unweighted results are bit-identical to 1.0.0 in Stata. The Python and R
+  reference fixtures regenerate unchanged.
+- Python: the README's status section said `med2s_diag`, `med2s_sens` and
+  `med2s_report` were not ported; they are.
 - **Compact output.** `med2s`, `med2s_ci`, `med2s_diag`, `med2s_sens` and
   `med2s_report` print an estimation-table header and one short table each,
   with one-line notes only when something applies. Explanations moved to the
@@ -25,24 +43,21 @@
 - **Help text:** the signal-flag section said the `med2s_ci` interval is
   "valid either way". The $b$, NIE and NDE percentiles use only the
   replications in which $b$ is defined; the text now says so.
-
-## 1.1.0 (in development: Stata, Python, R)
-
-- **Weights.** `med2s` and `med2s_ci` accept `[pweight]` and `[aweight]` in
-  Stata (treated alike), and `weights=` in Python and R. Weights must be constant within each unit. Every first stage
-  is weighted least squares, and the Total, a-path, b-path moments and signal
-  test are weighted. With equal weights, results are identical to 1.0.0. See
-  [Weights](guide/weights.md). `med2s_diag` takes the same weights: the
-  anticipation ATTs, the placebo grid and the joint-growth test are weighted,
-  with did2s's weighted corrected SEs. The unit-trend statistic still counts
-  each unit once, and its slope and correlation are weighted. Effective G uses
-  weight shares.
-- **Fix:** `med2s_ci` failed with r(111) after the reps when the `saving()`
-  file name was in quotes (needed for paths with spaces).
-- Unweighted results are bit-identical to 1.0.0 in Stata. The Python and R
-  reference fixtures regenerate unchanged.
-- Python: the README's status section said `med2s_diag`, `med2s_sens` and
-  `med2s_report` were not ported; they are.
+- **One treated cluster.** With a single cluster the clustered SEs are 0, as
+  in Stata. Python raised `ZeroDivisionError`, which stopped `med2s_ci` when
+  a replication drew one treated cluster; R returned `NA` for `b_pl_se`.
+  Tested against Stata in all three.
+- **No placebo rows left.** When the placebo refit keeps no rows, the note
+  says so instead of "d = v1 − v0 ≤ 0". Python no longer emits a
+  `RuntimeWarning` in that case. Values unchanged.
+- **Python: string columns are refused.** Outcome, mediator, treatment,
+  `absorb`, `unitvar`, `timevar`, `x`, `covars`, `covarsm` and `weights` must
+  be numeric, as in Stata. They were coerced with `pd.to_numeric`, so ids
+  containing letters became missing and their rows were dropped without a
+  message. `cluster` may still be a string.
+- **Help text:** the Singletons section said a cohort is lost at
+  `adjgap+adjk+1` pre-periods; the gap rows stay in the placebo refit, so it
+  is lost at `adjk+1` (fewer under `adjgap(1)`).
 
 ## 1.0.0 (Stata, Python, R)
 

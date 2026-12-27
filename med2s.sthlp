@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.1.1  27dec2026 r2}{...}
+{* *! version 1.1.0  27dec2026 r2}{...}
 {* 27dec2026 r2: Validation: the coverage claim names the NIE, NDE and b intervals (what M1 measured) and adds the total's measured coverage at 25 and 50 units. Help text only.}{...}
 {* 27dec2026: Singletons: placebo-refit cohort count corrected to adjk()+1 (was adjgap()+adjk()+1; the gap rows stay in the refit). Help text only.}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
