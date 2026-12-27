@@ -23,8 +23,12 @@ Research (OSCER) cluster. The simulated estimator kept singleton fixed effects
 results, as stated in the help file:
 
 - The adjusted estimator is root-N consistent over 25 to 40,000 units, and its
-  percentile intervals cover at nominal rates down to 25 units when the design
-  assumptions hold.
+  percentile intervals for the NIE, NDE and b-path cover at nominal rates down
+  to 25 units when the design assumptions hold.
+- The total's interval runs slightly short with few treated units: .935 with 25
+  units (18 treated) and .922 with 50 units (35 treated), 1,000 panels each,
+  because the bootstrap SE runs 6–8% low there. (A 2026-12 check with the
+  Python implementation; M1 did not measure the total's coverage.)
 - Clustering at the assignment level: nominal coverage from 20 equal-sized
   clusters; 1–2 points light below about 200 skewed clusters, mostly in the
   NDE. Clustering below the assignment level: NIE coverage .29 to .93.

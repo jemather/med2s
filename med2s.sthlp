@@ -1,5 +1,6 @@
 {smcl}
-{* *! version 1.1.1  27dec2026}{...}
+{* *! version 1.1.1  27dec2026 r2}{...}
+{* 27dec2026 r2: Validation: the coverage claim names the NIE, NDE and b intervals (what M1 measured) and adds the total's measured coverage at 25 and 50 units. Help text only.}{...}
 {* 27dec2026: Singletons: placebo-refit cohort count corrected to adjk()+1 (was adjgap()+adjk()+1; the gap rows stay in the refit). Help text only.}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
 {viewerjumpto "Syntax" "med2s##syntax"}{...}
@@ -139,9 +140,13 @@ shift and direct effect that both grow in event time (see
 
 {pstd}
 {bf:Validation.} In simulations over 25 to 40,000 units the adjusted
-estimator is root-N consistent, and its percentile intervals cover at nominal
-rates down to 25 units when the design assumptions hold. (The simulations ran
-with singletons kept, the dev 4.x behaviour, i.e. {opt keepsingletons}.) The failure modes
+estimator is root-N consistent, and its percentile intervals for the NIE, NDE
+and b-path cover at nominal rates down to 25 units when the design assumptions
+hold. (The simulations ran
+with singletons kept, the dev 4.x behaviour, i.e. {opt keepsingletons}.) The total's
+interval runs slightly short with few treated units: .935 with 25 units (18
+treated) and .922 with 50 units (35 treated), because the bootstrap SE runs
+6-8% low there. The failure modes
 and what detects each are listed under {help med2s##remarks:Remarks}.
 
 
