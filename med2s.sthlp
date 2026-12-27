@@ -1,5 +1,6 @@
 {smcl}
-{* *! version 1.1.1  16dec2026}{...}
+{* *! version 1.1.1  27dec2026}{...}
+{* 27dec2026: Singletons: placebo-refit cohort count corrected to adjk()+1 (was adjgap()+adjk()+1; the gap rows stay in the refit). Help text only.}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
 {viewerjumpto "Syntax" "med2s##syntax"}{...}
 {viewerjumpto "Description" "med2s##description"}{...}
@@ -192,9 +193,11 @@ term) has exactly one untreated row are dropped, repeatedly until none is
 left, following {cmd:reghdfe}. This changes more than degrees of freedom: a
 singleton row is what pins down its unit's effect, so the unit's treated rows
 lose their counterfactual and leave the estimate too. In the placebo refit it
-can remove a whole adoption cohort: a cohort with exactly {cmd:adjgap()} +
-{cmd:adjk()} + 1 pre-periods keeps one untreated row per unit once its placebo
-window is held out. {cmd:med2s} reports the rows dropped and the rows that lost
+can remove a whole adoption cohort. The gap rows stay in the refit, so under
+{cmd:adjgap(0)} or {cmd:adjgap(1)} a cohort with {cmd:adjk()} + 1 or fewer
+pre-periods (not counting the {cmd:anticipation()} window) keeps at most one
+untreated row per unit once its placebo window is held out; it needs
+{cmd:adjk()} + 2 to keep its placebo rows. {cmd:med2s} reports the rows dropped and the rows that lost
 their counterfactual ({cmd:r(sing_n)}, {cmd:r(sing_lost)}, and
 {cmd:r(pl_sing_n)}, {cmd:r(pl_sing_lost)} for the placebo refit) and prints a
 note. {opt keepsingletons} keeps them, which uses every unit whose

@@ -73,9 +73,11 @@ in every first stage, including the placebo refit and the diagnostics:
    convention). This does more than adjust degrees of freedom: a singleton row
    is what pins down its unit's effect, so that unit's treated rows lose their
    counterfactual and leave the estimate too. In the placebo refit it can remove
-   a whole adoption cohort: a cohort with exactly `adjgap` + `adjk` + 1
-   pre-periods keeps one untreated row per unit once its placebo window is held
-   out. The counts are reported (`sing_n`, `sing_lost`, `pl_sing_n`,
+   a whole adoption cohort. The gap rows stay in the refit, so under
+   `adjgap` 0 or 1 a cohort with `adjk` + 1 or fewer pre-periods (not counting
+   the anticipation window) keeps at most one untreated row per unit once its
+   placebo window is held out; it needs `adjk` + 2 to keep its placebo rows.
+   The counts are reported (`sing_n`, `sing_lost`, `pl_sing_n`,
    `pl_sing_lost`), and `keepsingletons` (`keep_singletons` in Python and R)
    keeps them.
 3. **Connectedness**. If the untreated rows split into
