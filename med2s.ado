@@ -1,4 +1,6 @@
-*! med2s 1.1.1  2026-12-16  did2s-based mediation for staggered-adoption DiD
+*! med2s 1.1.2  2026-12-27  did2s-based mediation for staggered-adoption DiD
+*  1.1.2  Display: with no placebo rows left (pl_n 0) the note says so, not
+*         "d = v1 - v0 <= 0" (d is missing then). Results unchanged.
 *  1.1.1  Compact display: estimation-table header and one table (Total,
 *         NIE, NDE, a, b); one-line notes only when something applies. The
 *         naive-SE column and the placebo readouts left the display; every
@@ -334,7 +336,8 @@ program define med2s, rclass sortpreserve
             display as txt "Placebo-adjusted b (gap `adjgap', k `adjk'). t_d = " ///
                 as res strtrim(string(`R_sig_t', "%4.2f")) as txt ". Inference: med2s_ci."
             if (`R_b_dev' >= .) {
-                display as error "b-path undefined (d = v1 - v0 <= 0): NIE and NDE are not identified."
+                if (`R_pl_n' == 0) display as error "b-path undefined (no placebo rows left): NIE and NDE are not identified."
+                else display as error "b-path undefined (d = v1 - v0 <= 0): NIE and NDE are not identified."
             }
             else if (`R_lowsignal') {
                 local why ""
