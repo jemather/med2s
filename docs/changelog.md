@@ -1,9 +1,9 @@
 # Changelog
 
-## 1.1.0 (in development: Stata, Python, R)
+## 1.1.0 (2026-12-28: Stata, Python, R)
 
-Everything since 1.0.0. Development builds between releases keep the
-release's number; each file's header dates its changes.
+Everything since 1.0.0. Development builds before this release already
+carried the number 1.1.0; each file's header dates its changes.
 
 - **Weights.** `med2s` and `med2s_ci` accept `[pweight]` and `[aweight]` in
   Stata (treated alike), and `weights=` in Python and R. Weights must be constant within each unit. Every first stage
