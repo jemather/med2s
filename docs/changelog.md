@@ -58,6 +58,22 @@ release's number; each file's header dates its changes.
 - **Help text:** the Singletons section said a cohort is lost at
   `adjgap+adjk+1` pre-periods; the gap rows stay in the placebo refit, so it
   is lost at `adjk+1` (fewer under `adjgap(1)`).
+- **Coverage claim narrowed.** The help file and the [Validation](validation.md)
+  page said the percentile intervals cover at nominal rates down to 25 units.
+  The simulations measured that for the NIE, NDE and b-path intervals, not the
+  total's. Both now say so, and add the total's measured coverage with few
+  treated units: .935 at 25 units (18 treated), .922 at 50 (35 treated).
+- **Python: an `x()` variable constant within unit.** The unit effect absorbs
+  it, so Stata's `areg` omits it from the within b-path regression. Python
+  kept it in the residual degrees of freedom, so `b_dev_se` under
+  `adjust='none'` was slightly off: .0248832 against Stata's .0248754 on a
+  test panel. It now equals Stata's. Coefficients were unchanged, and so was
+  every value under `adjust='placebo'`, which has no analytic SE.
+- **Python: rows without a unit id in `med2s_ci`.** The point estimate leaves
+  them out. With `cluster` above the unit, the bootstrap resampled them as one
+  extra unit. They are now left out there too, as in Stata and R. Data in
+  which every row has a unit id give the same draws as before.
+- Citation metadata (`CITATION.cff`) gives the author's ORCID.
 
 ## 1.0.0 (Stata, Python, R)
 
