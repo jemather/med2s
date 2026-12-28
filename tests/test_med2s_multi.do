@@ -1,6 +1,6 @@
 *------------------------------------------------------------------------------
-* test_med2s_multi.do  --  med2s with several mediators, r1 (2026-12-28, branch
-* multimed). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
+* test_med2s_multi.do  --  med2s with several mediators, r2 (2026-12-28, branch
+* multimed). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
 * Python prototype med2s_multi (med2s-py branch multimed), written by
 * python tests/stata/make_multi_fixtures.py into tests/multimed/ (copied here).
 *
@@ -19,7 +19,7 @@
 clear all
 set more off
 version 16
-display as txt "test_med2s_multi.do r1"
+display as txt "test_med2s_multi.do r2"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -161,14 +161,12 @@ postclose `pf'
 
 * the collinear pair: S1 - S0 is singular, so its eigenvalue, its t and the
 * per-mediator values are rounding noise; check only that b is undefined. The
-* unadjusted per-mediator b's are not identified either: areg omits M2 (b 0)
-* where Python's least squares splits the slope (minimum norm). Both give the
-* same joint unadjusted NIE (compared), so the per-mediator ones are left out.
+* unadjusted per-mediator b's are not identified either: missing in both
+* (compared below, with everything else).
 use `mine', clear
 merge 1:1 panel spec weighted name using `ref', keep(master match using) nogen
 qui drop if panel == "mmcol" & (inlist(name, "sig_lam", "sig_lam_se", "sig_lam_t") | ///
-    regexm(name, "^sig_(s|se|t)[0-9]$") | regexm(name, "^(b_unadj|b_unadj_se|nie_unadj_k)[0-9]$") | ///
-    (spec == 2 & regexm(name, "^(b|nie_k)[0-9]$")))
+    regexm(name, "^sig_(s|se|t)[0-9]$"))
 preserve
 qui keep if panel == "mmcol" & spec == 1 & inlist(name, "pd", "lowsignal", "b1", "b2", "nie")
 list panel weighted name stata python, noobs
@@ -185,8 +183,7 @@ tempfile mine2 ref2
 qui save `mine2'
 use `ref', clear
 qui drop if panel == "mmcol" & (inlist(name, "sig_lam", "sig_lam_se", "sig_lam_t") | ///
-    regexm(name, "^sig_(s|se|t)[0-9]$") | regexm(name, "^(b_unadj|b_unadj_se|nie_unadj_k)[0-9]$") | ///
-    (spec == 2 & regexm(name, "^(b|nie_k)[0-9]$")))
+    regexm(name, "^sig_(s|se|t)[0-9]$"))
 qui save `ref2'
 _cmpmm `mine2' `ref2' "panel spec weighted" 1e-12 "P point estimates"
 _t "P1 every point value equals Python (rel 1e-12)" (r(nbad) == 0)

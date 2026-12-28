@@ -1,4 +1,7 @@
 *! _med2s_multi 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28) the unadjusted joint b-path is missing (every mediator) when
+*         areg omits a mediator or an x() variable: the slopes are not
+*         identified (Ted, 2026-12-28; Python likewise).
 *  1.1.0  (2026-12-28, branch multimed) new. med2s with two or more mediators,
 *         called by med2s when mediator() names more than one variable (with
 *         one, med2s runs its own code, unchanged). Ported from med2s-py's
@@ -180,11 +183,33 @@ program define _med2s_multi, rclass sortpreserve
     *-> unadjusted joint within b-path: areg uY on uM1..uMK (x) over treated rows
     local vce ""
     if ("`cluster'" != "") local vce vce(cluster `cluster')
+    *   A rank-deficient design (e.g. M2 = 2 M1 + c) does not identify the
+    *   per-mediator slopes: areg would omit a mediator and report 0. Then
+    *   every b_dev_unadj_k is missing, and so is what is built on it.
     qui areg `uY' `uM' `x' if `tr' `wt', absorb(`unitvar') `vce'
+    tempname om
+    _ms_omit_info e(b)
+    matrix `om' = r(omit)
+    local nomit = 0
+    forvalues k = 1/`K' {
+        local nomit = `nomit' + `om'[1, `k']
+    }
+    if ("`x'" != "") {
+        local nb = colsof(`om')
+        local cns : colnames e(b)
+        forvalues j = `=`K'+1'/`nb' {
+            local cn : word `j' of `cns'
+            if ("`cn'" != "_cons") local nomit = `nomit' + `om'[1, `j']
+        }
+    }
     forvalues k = 1/`K' {
         local R_b_dev_unadj_`k' = _b[`u`k'']
         local R_b_dev_unadj_se_`k' = _se[`u`k'']
         if ("`lean'" != "") local R_b_dev_unadj_se_`k' = .
+        if (`nomit' > 0) {
+            local R_b_dev_unadj_`k' = .
+            local R_b_dev_unadj_se_`k' = .
+        }
         local R_b_dev_`k' = `R_b_dev_unadj_`k''
     }
 
