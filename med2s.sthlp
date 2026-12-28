@@ -1,5 +1,6 @@
 {smcl}
-{* *! version 1.1.0  27dec2026 r2}{...}
+{* *! version 1.1.0  28dec2026 r3}{...}
+{* 28dec2026 r3 (branch multimed): mediator() takes a varlist; new section Several mediators. Single-mediator text unchanged.}{...}
 {* 27dec2026 r2: Validation: the coverage claim names the NIE, NDE and b intervals (what M1 measured) and adds the total's measured coverage at 25 and 50 units. Help text only.}{...}
 {* 27dec2026: Singletons: placebo-refit cohort count corrected to adjk()+1 (was adjgap()+adjk()+1; the gap rows stay in the refit). Help text only.}{...}
 {vieweralsosee "did2s (if installed)" "help did2s"}{...}
@@ -13,6 +14,7 @@
 {viewerjumpto "The signal flag" "med2s##signal"}{...}
 {viewerjumpto "Diagnostics" "med2s##diag"}{...}
 {viewerjumpto "Sensitivity" "med2s##sens"}{...}
+{viewerjumpto "Several mediators" "med2s##multimed"}{...}
 {viewerjumpto "Examples" "med2s##examples"}{...}
 {viewerjumpto "Stored results" "med2s##results"}{...}
 {viewerjumpto "Remarks" "med2s##remarks"}{...}
@@ -33,7 +35,7 @@ first stage
 
 {p 8 15 2}
 {cmd:med2s} {ifin} {weight}{cmd:,}
-{opth out:come(varname)} {opth med:iator(varname)}
+{opth out:come(varname)} {opth med:iator(varlist)}
 {opth abs:orb(varlist)} {opth treat:ment(varname)}
 [{it:options}]
 
@@ -90,6 +92,9 @@ first stage
 {synopt:{opt lean}}skip readouts the bootstrap does not collect (speed only){p_end}
 {synopt:{opt keepsing:letons}}keep singleton fixed effects in the first stages (dropped by default){p_end}
 {synoptline}
+{p 4 6 2}
+{opt mediator()} takes one variable, or two to nine for a joint decomposition
+across channels; see {help med2s##multimed:Several mediators}.{p_end}
 {p 4 6 2}
 {cmd:pweight}s and {cmd:aweight}s are allowed with {cmd:med2s}, {cmd:med2s_ci} and {cmd:med2s_diag};
 they must be constant within each unit. See {help med2s##weights:Weights}.{p_end}
@@ -466,6 +471,217 @@ NIE and NDE with their intervals, t_d and the breakdown share, with weighted
 runs starred. {cmd:r(table)} and {cmd:export()} also carry the signal share.
 
 
+{marker multimed}{...}
+{title:Several mediators}
+
+{pstd}
+Give {opt mediator()} two or more variables (at most 9) when treatment may work
+through more than one channel and you want to know how much runs through
+each, for example a tax that changes both a product's price and where it is
+sold. Every command takes the list: {cmd:med2s}, {cmd:med2s_ci},
+{cmd:med2s_diag}, {cmd:med2s_sens} and {cmd:med2s_report}. With one variable
+nothing changes.
+
+{pstd}
+{bf:Do not run med2s once per mediator and add up the results.} Each
+single-mediator b-path picks up the effects of the other mediators whose
+treatment-induced shifts move with it, so the sum counts the same effect more
+than once. In simulation the summed NIE was 45% to 71% too large when the two
+mediators' shifts were correlated .5 to .8, and 44% to 87% too large when one
+mediator caused the other. The separate runs raised no flag in those cases.
+
+{pstd}
+{bf:What is estimated.} Everything that does not involve the b-path stays as
+for one mediator: one first stage for {it:Y} and one for each mediator, on the
+untreated rows; one estimation sample, the rows complete on {it:Y} and on every
+mediator; the total effect; and an a-path for each mediator, a_k, the
+treatment's total effect on M_k. The b-path becomes a joint, placebo-adjusted
+regression:
+
+{p 8 8 2}b = (V1 - V0)^-1 (c1 - c0){p_end}
+
+{pstd}
+where V is the within-unit covariance matrix of the mediators' first-stage
+residuals and c is the vector of their covariances with uY, on treated rows (1)
+and placebo rows (0), as for one mediator. Each b_k is M_k's effect on {it:Y}
+holding the other mediators fixed. NIE_k = a_k x b_k is the effect through
+mediator k, NIE = sum of the NIE_k, and NDE = Total - NIE. With one mediator
+this is exactly {cmd:med2s}.
+
+{pstd}
+{bf:When one mediator affects another.} The joint NIE is valid whether or not
+the mediators affect each other, because each a_k is the treatment's total
+effect on M_k. The split is path-specific: if M1 affects M2, the part of M1's
+effect that runs through M2 is credited to M2, and NIE_1 covers only M1's
+direct path to {it:Y}. {cmd:med2s} does not estimate sequential (ordered)
+mediation. In simulations with M1 -> M2 the joint estimator recovered every b
+and NIE_k to within .01. M1's total indirect effect (its own path plus the path
+through M2) is what single-mediator {cmd:med2s} on M1 alone estimates, but only
+when the two mediators' treatment-induced shifts are otherwise uncorrelated.
+{opt x()} is not a way to add a mediator: it enters the a-path regression,
+where a treatment-affected variable is a bad control, and the b-path in levels
+without a first stage of its own.
+
+{pstd}
+{bf:Assumptions.} Every single-mediator assumption holds for every mediator,
+and one becomes stronger: each mediator's treatment-induced shift must be
+uncorrelated with every mediator's ordinary variation, not only its own (the
+shift in price must not move with the ordinary ups and downs of availability).
+No diagnostic detects a violation. In simulation, a correlation of M1's shift
+with M2's ordinary variation halved b1, made the NIE 36% too small and the NDE
+80% too large, and neither the signal flags nor any diagnostic reacted. Like
+treatment-induced confounding, it has to be argued from the setting. The
+mediators' ordinary variation may relate to {it:Y} with any slopes, different
+for each mediator: they cancel, as for one mediator.
+
+{pstd}
+{bf:Identification and the two signal flags.} b is computed only when V1 - V0
+is positive definite (with one mediator, d = v1 - v0 > 0). Two flags label the
+estimate; like t_d, they never drop one.
+{p_end}
+{phang2}
+The {bf:joint flag} tests the smallest eigenvalue of V1 - V0, t = lambda_min/se,
+against {opt sigcrit()} ({cmd:r(sig_lam_t)}, {cmd:r(lowsignal)}). If it fires,
+the joint NIE is not identified from these data.
+{p_end}
+{phang2}
+The {bf:per-mediator flags} test each mediator's own signal, its excess
+variance after netting out the other mediators' (the Schur complement
+1/[(V1 - V0)^-1]_kk; {cmd:r(sig_t_}{it:k}{cmd:)}, {cmd:r(lowsignal_}{it:k}{cmd:)}).
+{bf:If mediator k's flag fires, drop it and re-estimate.} A mediator without a
+signal of its own also corrupts the others' estimates: in simulation, when M2
+had none, M1's flag fired in 57-69% of panels although M1 was fine, and with
+three mediators the others' flags fired in 56-65%.
+{p_end}
+{pstd}
+Where the quantity they test is truly zero, the flags fail to fire in 4-9% of
+panels (5-6% from 1,000 units); like t_d, they are somewhat liberal in small
+samples. Their analytic SEs matched the simulation spread to within about 5%
+from 200 units and ran 10-25% low at 50 units. If the mediators' shifts are
+nearly collinear (one factor drives them all), the joint flag fires and the
+separate b_k are not meaningful: report one mediator, or reconsider the split.
+
+{pstd}
+{bf:Inference.} {cmd:med2s_ci} runs the same cluster bootstrap and reports
+percentile intervals for Total, NIE, NDE and each mediator's a, b and NIE. A
+replicate in which V1 - V0 is not positive definite has no b; it is left out
+of the b and NIE intervals and counted in {cmd:r(nundef)}. Many such
+replicates mean a weak signal. In simulation (1,000 panels per setting) the
+intervals for the NIE, NDE, each b_k and each NIE_k covered .940-.987 in every
+setting run, from 20 to 1,000 clusters (14 treated at the smallest). The
+intervals for each a_k and the total covered .909-.939 in several settings
+below 136 clusters and .939-.961 from 136 up; the same shortfall in the total
+belongs to single-mediator {cmd:med2s_ci} (see Validation under
+{help med2s##description:Description}).
+
+{pstd}
+{bf:How many mediators the data can carry.} Every added mediator needs its own
+signal, so precision falls quickly. In a simulated design shaped like a
+state-policy panel (50 clusters, 18 treated, 28 periods), two mediators were
+barely informative (the joint flag fired in 45% of panels; the median NIE
+interval was 6.7 wide for a true NIE of 1.1) and three were not usable (72%;
+13.2 wide). With 136 clusters of 10 units (95 treated clusters, 16 periods)
+and the same signal strength, two mediators gave a median NIE interval of .36
+and no flags. Start with the mediator you care most about; add others only
+when the per-mediator flags stay quiet and the intervals stay usable.
+
+{pstd}
+{bf:Diagnostics.} {cmd:med2s_diag} runs every check jointly: anticipation for
+{it:Y} once and for each mediator; the placebo grid of the joint b; the
+unit-trend test for each mediator; and a joint-growth test for each mediator,
+its a-path slope against the slope of the joint NDE (whose SE carries the
+sampling error of the whole vector b). Each problem flags on the variable that
+has it. False alarms in simulation were 2-3% per variable for the anticipation
+check, 5-6% for the unit-trend test and about 1% for the joint-growth test.
+With a problem placed in M2 only:
+{p_end}
+{p2colset 9 44 46 2}{...}
+{p2col:{bf:problem in M2}}{bf:what it does; what fires}{p_end}
+{p2line}
+{p2col:unit-specific trend}b2 -35%, b1 +11%; NIE2 -36%, NIE1 +11%, NIE only -2% to -3%; M2's unit-trend test, 100% (M1's stays at its 5% size){p_end}
+{p2col:one period of anticipation}NIE2 -29% (through a2), NIE -7% to -8%, b unaffected; the check on M2 (95-100%) and on Y (35% at 200 units, 97% at 1,000){p_end}
+{p2col:shift and direct effect grow}NIE +4-5%, NIE2 +28%, NIE1 -9%, NDE -6%; M2's joint-growth test, .92 at 200 units, 1.00 at 1,000{p_end}
+{p2col:M1's shift tied to M2's variation}NIE -36%, NDE +80%; nothing fires (see Assumptions){p_end}
+{p2line}
+{pstd}
+A trend or growth in one mediator damages the split much more than the total,
+and a flag on mediator k points at mediator k. The joint-growth test detected
+growth better than per-mediator runs did (.92 against .79 at 200 units).
+
+{pstd}
+{bf:Sensitivity.} {cmd:med2s_sens} works from {cmd:med2s_ci}'s draws, as for
+one mediator. share_k is the part of mediator k's treatment-induced covariance
+with {it:Y} that comes from a confounder created by treatment; the confounding
+is removed in the joint regression, so a confounder of one mediator also moves
+the other mediators' b-paths. Only {it:pi} = 0 is available: every mediator is
+assumed causal ({opt pi()} is refused). It reports the NIE, NDE and each NIE_k
+along a common share; the {bf:joint breakdown share}, the smallest common share
+at which the NIE interval contains 0 (report this as the headline); and a
+{bf:breakdown share per mediator}, the smallest share_k (the others at 0) at
+which NIE_k's interval contains 0, read as "how much confounding of M_k alone
+would erase NIE_k". With correlated mediators, removing confounding from one
+can push another's estimate past 0 and out the other side, so that search
+scans [0, 1] in steps of .01 before bisecting. In simulation, with a confounder
+of one mediator or of both (true shares about .19-.21), every interval at the
+true shares (NIE, NDE, each NIE_k and b_k) covered .941-.958; without the
+correction, NIE coverage fell to .03-.70, and a confounder of M1 alone also
+lowered NIE_2's coverage to .49-.84.
+
+{pstd}
+{bf:The results table.} {cmd:med2s_report} gives each model (draws file) a
+joint row (Total, NIE and NDE with intervals, the joint t and the joint
+breakdown share) and a row per mediator (NIE_k with its interval, t_k, the
+signal share and its own breakdown share). If the joint flag fires, the
+model's NIE and NDE show as not identified; if only a mediator's flag fires,
+its row says to drop it and re-estimate; {opt force} shows them anyway. Files
+with one mediator and files with several cannot share a table.
+
+{pstd}
+{bf:Not available with several mediators:} {cmd:version(levels|both)},
+{opt minsignal()} and {opt pi()} other than 0.
+
+{pstd}
+{bf:Checklist.} (1) Argue that each mediator's treatment-induced shift is
+uncorrelated with every mediator's ordinary variation; nothing in the data
+checks it. (2) Fit the joint model, not one model per mediator. (3) Read the
+flags: if the joint flag fires, the joint NIE is not identified; if a
+per-mediator flag fires, drop that mediator and re-estimate. (4) Run
+{cmd:med2s_diag}, with {opt anticipation()} set generously. (5) Bootstrap at
+the assignment level; report G and {cmd:r(nundef)}. (6) Read NIE_k as
+path-specific. (7) Run {cmd:med2s_sens} and report the joint breakdown share.
+
+{pstd}Example: price and availability as two channels of a tax{p_end}
+{phang2}{cmd:. med2s, outcome(sales) mediator(price avail) absorb(county year) treatment(taxed) cluster(state)}{p_end}
+{phang2}{cmd:. med2s_diag, outcome(sales) mediator(price avail) absorb(county year) treatment(taxed) cluster(state)}{p_end}
+{phang2}{cmd:. med2s_ci, outcome(sales) mediator(price avail) absorb(county year) treatment(taxed) cluster(state) seed(20261228) saving(draws_pa, replace)}{p_end}
+{phang2}{cmd:. med2s_sens using draws_pa}{p_end}
+{phang2}{cmd:. med2s_report draws_pa, labels("Price + availability")}{p_end}
+
+{pstd}
+{bf:Stored results with several mediators.} Joint values keep their names:
+{cmd:r(total)}, {cmd:r(dev_nie)}, {cmd:r(dev_nde)}, {cmd:r(dev_nie_unadj)},
+{cmd:r(N)}, {cmd:r(ntreat)}, {cmd:r(pl_n)}, {cmd:r(sig_G)}, {cmd:r(lowsignal)}
+(the joint flag) and the counts. New: {cmd:r(K)}, {cmd:r(mediator)},
+{cmd:r(pd)} (1 when b is defined), {cmd:r(sig_lam)} {cmd:r(sig_lam_se)}
+{cmd:r(sig_lam_t)}, and the matrices {cmd:r(S1)} {cmd:r(S0)} {cmd:r(c1)}
+{cmd:r(c0)}. Per mediator, with its position {it:k} in {opt mediator()}
+appended: {cmd:r(a_}{it:k}{cmd:)} {cmd:r(b_dev_}{it:k}{cmd:)}
+{cmd:r(dev_nie_}{it:k}{cmd:)} {cmd:r(b_dev_unadj_}{it:k}{cmd:)}
+{cmd:r(sig_t_}{it:k}{cmd:)} {cmd:r(lowsignal_}{it:k}{cmd:)}
+{cmd:r(sshare_}{it:k}{cmd:)} and the like. The single-mediator names
+{cmd:r(a)}, {cmd:r(b_dev)}, {cmd:r(sig_t)}, {cmd:r(sig_d)} and the moments
+{cmd:r(mom_*)} are not returned. The unadjusted b's are missing when the
+treated-row design is rank-deficient (for example an exactly collinear pair).
+{cmd:med2s_ci} stores {it:s}, {it:s}{cmd:_bse}, {it:s}{cmd:_lo}, {it:s}{cmd:_hi}
+and {it:s}{cmd:_nv} for {it:s} in {cmd:total dev_nie dev_nde a_}{it:k}
+{cmd:b_dev_}{it:k} {cmd:dev_nie_}{it:k}. {cmd:med2s_diag} returns {it:Y}'s and
+the joint values once and each mediator's with {cmd:_}{it:k} appended (for
+example {cmd:r(ant_a_p_2)}, {cmd:r(trend_m_p_1)}, {cmd:r(growth_flag_2)});
+{cmd:r(placebo)} has columns gap k N t_lam nie b_1 ... b_K. {cmd:med2s_sens}
+returns {cmd:r(sens)}, {cmd:r(breakdown)}, {cmd:r(breakdown_share)} and
+{cmd:r(breakdown_share_}{it:k}{cmd:)}.
+
+
 {marker examples}{...}
 {title:Examples}
 
@@ -545,6 +761,8 @@ delta-method term), {cmd:r(growth_nde_se_fixed)}, {cmd:r(growth_nde_bcov)} and
 {p2col:few or unequal clusters}report G; bootstrap signal bound below ~100; anticipation check liberal{p_end}
 {p2col:disconnected fixed effects}unidentified rows dropped and counted, {cmd:r(unid_n)}{p_end}
 {p2col:singleton fixed effects}dropped and counted, {cmd:r(sing_n)}, {cmd:r(pl_sing_n)}; {opt keepsingletons}{p_end}
+{p2col:mediators run one at a time}double counting; one joint model, {help med2s##multimed:Several mediators}{p_end}
+{p2col:a mediator without its own signal}per-mediator flag; drop it and re-estimate{p_end}
 {p2line}
 
 {pstd}
