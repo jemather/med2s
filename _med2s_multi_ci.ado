@@ -13,7 +13,8 @@
 *  s_lo, s_hi, s_nv; the point estimate's flags (lowsignal, pd, sig_lam,
 *  sig_lam_se, sig_lam_t, sig_G, lowsignal_k, sig_t_k); nvalid nfail nundef K.
 *  saving(): one row per rep, the statistics above plus the moments
-*  (c1_k c0_k S1_jl S0_jl), rc, rep, pe_* point values, and _dta[] chars.
+*  (c1_k c0_k S1_jl S0_jl), rc, rep, pe_* point values (with each mediator's
+*  pe_sig_t_k and pe_sshare_k, for med2s_report), and _dta[] chars.
 program define _med2s_multi_ci, rclass
     syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
@@ -120,6 +121,7 @@ program define _med2s_multi_ci, rclass
     }
     forvalues k = 1/`K' {
         local pe_sig_t_`k' = r(sig_t_`k')
+        local pe_sshare_`k' = r(sshare_`k')
     }
     local dnames `stats' `flags' `moms'
     _med2s_nlev `cluster' if `touse'
@@ -258,6 +260,10 @@ program define _med2s_multi_ci, rclass
             }
             foreach s in sig_lam sig_lam_se sig_lam_t sig_G {
                 qui gen double pe_`s' = `pe_`s''
+            }
+            forvalues k = 1/`K' {
+                qui gen double pe_sig_t_`k' = `pe_sig_t_`k''
+                qui gen double pe_sshare_`k' = `pe_sshare_`k''
             }
             char _dta[med2s_rev]    "1.1.0"
             char _dta[med2s_K]      "`K'"

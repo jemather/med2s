@@ -1,4 +1,7 @@
-*! med2s_sens 1.0.0  2026-11-30  med2s package
+*! med2s_sens 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, branch multimed) a draws file from med2s_ci with two or
+*         more mediators (_dta[med2s_K] > 1) goes to _med2s_msens (pi = 0
+*         only). One mediator: unchanged.
 *  1.0.0  first public release; no code change from dev 4.0 (2026-09-22).
 *
 * Sensitivity analysis for treatment-induced M-Y confounding in the
@@ -30,7 +33,9 @@ program define med2s_sens, rclass
     syntax using/ [, *]
     preserve
     qui use `"`using'"', clear
-    _med2s_sens_core, src(`"`using'"') `options'
+    local K : char _dta[med2s_K]
+    if ("`K'" != "" & "`K'" != "1") _med2s_msens, src(`"`using'"') `options'
+    else _med2s_sens_core, src(`"`using'"') `options'
     return add
     restore
 end
