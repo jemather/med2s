@@ -1,5 +1,8 @@
-*! med2s_diag 1.1.0  2026-12-16  med2s package
+*! med2s_diag 1.1.0  2026-12-28  med2s package
 *
+* 1.1.0  (2026-12-28, branch multimed) mediator() takes a varlist. With one
+*        variable nothing changes; with two or more, med2s_diag hands the
+*        call to _med2s_diag_multi (below; uses this file's helpers).
 * 1.1.0  (2026-12-16) Compact display: header with obs, clusters, units; one short table
 *        per test and a one-line verdict. Interpretive text moved to the help
 *        file. Placebo grid shows N, b_pl, t_d, b_adj, NIE (headline window
@@ -115,7 +118,8 @@
 * and the other simulation-era trend diagnostics (incl. early/late b).
 *------------------------------------------------------------------------------
 program define med2s_diag, rclass
-    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    local cmdline `"`0'"'
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [TESTS(string) UNITvar(varname numeric) TIMEvar(varname numeric) ///
          X(varlist numeric) COVars(varlist fv) COVARSM(varlist fv) ///
@@ -123,6 +127,11 @@ program define med2s_diag, rclass
          GAP(numlist integer >=0) K(numlist integer >0) ANTK(integer 2) ///
          MINSUPP(real 0.5) SIGCRIT(string) KEEPSINGletons]
 
+    if (`: word count `mediator'' > 1) {
+        _med2s_diag_multi `cmdline'
+        return add
+        exit
+    }
     _med2s_mata
     if ("`covarsm'" == "") local covarsm "`covars'"
     tokenize `absorb'
@@ -871,4 +880,475 @@ program define _med2s_clusters, rclass sortpreserve
     return scalar hhi       = `hhi'
     return scalar G_eff     = 1/`hhi'
     return scalar nested    = `nested'
+end
+
+
+*==============================================================================
+* 1.1.0 (2026-12-28, branch multimed) med2s_diag with two or more mediators,
+*   called by med2s_diag when mediator() names more than one variable. Ported
+*   from med2s-py's med2s_multi_diag (prototype; design note section 18.2).
+*   anticipation  ATT of Y once (ant_total*) and of each M_k (ant_a*_k);
+*                 ant_flag_y, ant_flag_k (p < .025), ant_flag = any
+*   placebo       the joint adjusted b vector, NIE and joint t per window:
+*                 r(placebo) columns gap k N t_lam nie b_1 .. b_K
+*   trend         unit-trend test per mediator (trend_m_*_k), Y's once
+*                 (trend_y_*); trend_flag_k (p < .05), trend_flag = any.
+*                 Joint growth per mediator: a_k's event-time slope against
+*                 the slope of the JOINT NDE, total - sum_j b_j a_j, whose SE
+*                 carries the joint b's sampling error (Mata _med2s_mpsib,
+*                 _med2s_mgrowthes). growth_flag_k when both p < .05;
+*                 growth_flag = any.
+*   clusters      as for one mediator
+*==============================================================================
+program define _med2s_diag_multi, rclass
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
+        ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
+        [TESTS(string) UNITvar(varname numeric) TIMEvar(varname numeric) ///
+         X(varlist numeric) COVars(varlist fv) COVARSM(varlist fv) ///
+         ANTicipation(integer 0) ADJGAP(integer 1) ADJK(integer 3) ///
+         GAP(numlist integer >=0) K(numlist integer >0) ANTK(integer 2) ///
+         MINSUPP(real 0.5) SIGCRIT(string) KEEPSINGletons]
+
+    _med2s_mata
+    local KM : word count `mediator'
+    local udup : list uniq mediator
+    if (`KM' > 9 | `: word count `udup'' < `KM' | `: list outcome in mediator') {
+        display as error "mediator(): at most 9 distinct variables, none of them the outcome"
+        exit 198
+    }
+    if ("`covarsm'" == "") local covarsm "`covars'"
+    tokenize `absorb'
+    if ("`unitvar'" == "") local unitvar `1'
+    if ("`timevar'" == "") local timevar `2'
+    if ("`timevar'" == "") {
+        display as error "med2s_diag needs timevar() (absorb() has no second term)"
+        exit 198
+    }
+    local tests = lower(strtrim("`tests'"))
+    if ("`tests'" == "" | "`tests'" == "all") local tests anticipation placebo trend clusters
+    foreach t of local tests {
+        if (!inlist("`t'", "anticipation", "placebo", "trend", "clusters")) {
+            display as error "tests(): unknown test `t' (anticipation placebo trend clusters, or all)"
+            exit 198
+        }
+    }
+    if ("`gap'" == "") local gap 0 1 2 3
+    if ("`k'" == "")   local k 3
+
+    local clnum `cluster'
+    capture confirm numeric variable `cluster'
+    if (_rc) {
+        tempvar clid
+        qui egen long `clid' = group(`cluster')
+        local clnum `clid'
+    }
+    tempvar touse0 touse
+    mark `touse0' `if' `in'
+    markout `touse0' `outcome' `mediator' `treatment' `absorb' `unitvar' `timevar' `x'
+    markout `touse0' `cluster', strok
+    qui count if `touse0' & !inlist(`treatment', 0, 1)
+    if (r(N) > 0) {
+        display as error "treatment `treatment' must be coded 0/1"
+        exit 198
+    }
+    local wt ""
+    local wopt ""
+    local wv ""
+    if ("`weight'" != "") {
+        tempvar wv
+        _med2s_wcheck, touse(`touse0') unitvar(`unitvar') wexp(`"`exp'"') gen(`wv') cmd(med2s_diag)
+        local wt "[aw=`wv']"
+        local wopt "wvar(`wv')"
+    }
+    qui gen byte `touse' = `touse0'
+    local antic_n = 0
+    if (`anticipation' > 0) {
+        _med2s_antic, touse(`touse') treatment(`treatment') unitvar(`unitvar') ///
+            timevar(`timevar') p(`anticipation')
+        local antic_n = r(n)
+    }
+    local mopts outcome(`outcome') mediator(`mediator') absorb(`absorb') ///
+        treatment(`treatment') cluster(`cluster') unitvar(`unitvar') timevar(`timevar') ///
+        x(`x') covars(`covars') covarsm(`covarsm') anticipation(`anticipation') ///
+        sigcrit(`sigcrit') `keepsingletons'
+
+    qui count if `touse'
+    local Nobs = r(N)
+    _med2s_nlev `clnum' if `touse'
+    local ncl = r(n)
+    _med2s_nlev `unitvar' if `touse'
+    local nun = r(n)
+    display as txt _n "med2s diagnostics, `KM' mediators" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
+    display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
+    display as txt "Mediators: " as res "`mediator'" as txt _col(49) "Units" _col(67) "= " as res %10.0fc `nun'
+    if ("`weight'" != "") display as txt "Treatment: " as res abbrev("`treatment'", 32) as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
+    else display as txt "Treatment: " as res abbrev("`treatment'", 32)
+
+    local want_ant : list posof "anticipation" in tests
+    local want_pl  : list posof "placebo" in tests
+    local want_tr  : list posof "trend" in tests
+    local want_cl  : list posof "clusters" in tests
+
+    *-> anticipation: Y once, each mediator
+    if (`want_ant') {
+        tempvar Dp
+        _med2s_pseudotreat if `touse', treatment(`treatment') unitvar(`unitvar') ///
+            timevar(`timevar') gap(`anticipation') k(`antk') gen(`Dp')
+        qui count if `touse' & `treatment'==0 & `Dp'==1
+        local ant_n = r(N)
+        if (`ant_n' == 0) {
+            display as error "anticipation check: no pre-adoption rows at gap 0, k `antk'"
+            exit 2000
+        }
+        local vlist total
+        forvalues j = 1/`KM' {
+            local vlist `vlist' a`j'
+        }
+        foreach v of local vlist {
+            if ("`v'" == "total") {
+                local var `outcome'
+                local cvo covars(`covars')
+            }
+            else {
+                local var : word `=substr("`v'", 2, .)' of `mediator'
+                local cvo covars(`covarsm')
+            }
+            _med2s_patt `var' if `touse' & `treatment'==0, absorb(`absorb') ///
+                treatment(`Dp') cluster(`clnum') `cvo' `keepsingletons' `wopt'
+            local ant_`v'    = r(b)
+            local ant_`v'_se = r(se)
+            local ant_`v'_z  = r(b)/r(se)
+            local ant_`v'_p  = 2*normal(-abs(`ant_`v'_z'))
+        }
+        local ant_flag_y = (`ant_total_p' < 0.025)
+        local ant_flag = `ant_flag_y'
+        forvalues j = 1/`KM' {
+            local ant_flag_`j' = (`ant_a`j'_p' < 0.025)
+            if (`ant_flag_`j'') local ant_flag = 1
+        }
+        display as txt _n "Anticipation: ATT in the `antk' period(s) before " ///
+            cond(`anticipation' > 0, "the anticipation window", "adoption") " (" as res `ant_n' as txt " rows)"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(23) "ATT" _col(30) "Std err" _col(46) "z" _col(54) "P>|z|"
+        display as txt "{hline 13}{c +}{hline 64}"
+        _med2s_trow "Y" `ant_total' `ant_total_se' `ant_total_z' `ant_total_p', fmt(%9.0g %9.0g %9.2f %9.3f)
+        forvalues j = 1/`KM' {
+            local lab = abbrev("`: word `j' of `mediator''", 12)
+            _med2s_trow "`lab'" `ant_a`j'' `ant_a`j'_se' `ant_a`j'_z' `ant_a`j'_p', fmt(%9.0g %9.0g %9.2f %9.3f)
+        }
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if (`ant_flag') display as error "Pre-adoption shift (p < .025): raise anticipation()."
+        else display as txt "No shift detected (flag: p < .025); low power: set anticipation() generously."
+        foreach s in "" _se _z _p {
+            return scalar ant_total`s' = `ant_total`s''
+            forvalues j = 1/`KM' {
+                return scalar ant_a`s'_`j' = `ant_a`j'`s''
+            }
+        }
+        return scalar ant_flag_y = `ant_flag_y'
+        forvalues j = 1/`KM' {
+            return scalar ant_flag_`j' = `ant_flag_`j''
+        }
+        return scalar ant_flag = `ant_flag'
+        return scalar ant_n    = `ant_n'
+        return scalar ant_k    = `antk'
+    }
+
+    *-> placebo grid of the joint b
+    if (`want_pl') {
+        tempname P
+        local nok = 0
+        local cn gap k N t_lam nie
+        local miss ""
+        forvalues j = 1/`KM' {
+            local cn `cn' b_`j'
+            local miss `miss', .
+        }
+        foreach g of local gap {
+            foreach kk of local k {
+                capture med2s if `touse0' `wt', `mopts' adjust(placebo) adjgap(`g') adjk(`kk') quietly
+                if (_rc) {
+                    matrix `P' = nullmat(`P') \ (`g', `kk', 0, ., . `miss')
+                    continue
+                }
+                local ++nok
+                local row `g', `kk', r(pl_n), r(sig_lam_t), r(dev_nie)
+                forvalues j = 1/`KM' {
+                    local row `row', r(b_dev_`j')
+                }
+                matrix `P' = nullmat(`P') \ (`row')
+            }
+        }
+        matrix colnames `P' = `cn'
+        if (`nok' == 0) {
+            display as error "placebo grid: every (gap, k) window failed"
+            exit 2000
+        }
+        local nb = min(`KM', 3)
+        display as txt _n "Placebo grid: the joint b should be stable across windows"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt %5s "gap" %5s "k" _col(14) "{c |}" %11s "N" %11s "joint t" %11s "NIE" _c
+        forvalues j = 1/`nb' {
+            local lab = abbrev("`: word `j' of `mediator''", 8)
+            display as txt %11s "b `lab'" _c
+        }
+        display ""
+        display as txt "{hline 13}{c +}{hline 64}"
+        local nr = rowsof(`P')
+        forvalues i = 1/`nr' {
+            local star = cond(`P'[`i',1] == `adjgap' & `P'[`i',2] == `adjk', "*", "")
+            display as txt %5.0f `P'[`i',1] %5.0f `P'[`i',2] %-2s "`star'" " {c |}" ///
+                as res %11.0fc `P'[`i',3] "  " %9.2f `P'[`i',4] "  " %9.0g `P'[`i',5] _c
+            forvalues j = 1/`nb' {
+                display as res "  " %9.0g `P'[`i',5+`j'] _c
+            }
+            display ""
+        }
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if (`KM' > 3) display as txt "* headline window. b of mediators 4-`KM': r(placebo)."
+        else display as txt "* headline window."
+        return matrix placebo = `P'
+    }
+
+    *-> unit trends per mediator; joint growth against the joint NDE
+    if (`want_tr') {
+        tempvar uY est trrows urows
+        med2s_firststage `outcome' if `touse' `wt', absorb(`absorb') treatment(`treatment') ///
+            covars(`covars') gen(`uY') quietid `keepsingletons'
+        local uM ""
+        forvalues j = 1/`KM' {
+            tempvar u`j'
+            local m : word `j' of `mediator'
+            med2s_firststage `m' if `touse' `wt', absorb(`absorb') ///
+                treatment(`treatment') covars(`covarsm') gen(`u`j'') quietid `keepsingletons'
+            local uM `uM' `u`j''
+        }
+        qui gen byte `est' = `touse' & !missing(`uY')
+        foreach u of local uM {
+            qui replace `est' = 0 if missing(`u')
+        }
+        qui gen byte `trrows' = `est' & `treatment' == 1
+        qui gen byte `urows'  = `est' & `treatment' == 0
+
+        local trend_flag = 0
+        forvalues j = 1/`KM' {
+            _med2s_trend if `urows', uy(`uY') um(`u`j'') unitvar(`unitvar') timevar(`timevar') ///
+                cluster(`clnum') `wopt'
+            if (`j' == 1) {
+                foreach s in trend_y_share trend_y_f trend_y_p trend_y_t trend_nunits trend_ref trend_G {
+                    local `s' = r(`s')
+                }
+            }
+            foreach s in share f p t q dfr {
+                local trend_m_`s'_`j' = r(trend_m_`s')
+            }
+            foreach s in trend_corr trend_slope trend_ref trend_G {
+                local `s'_`j' = r(`s')
+            }
+            local trend_flag_`j' = (`trend_m_p_`j'' < 0.05)
+            if (`trend_flag_`j'') local trend_flag = 1
+        }
+
+        *-> headline joint b (the estimator's own values)
+        quietly med2s if `touse0' `wt', `mopts' adjust(placebo) adjgap(`adjgap') adjk(`adjk') quietly
+        tempname bvec
+        matrix `bvec' = J(`KM', 1, .)
+        local bok = 1
+        forvalues j = 1/`KM' {
+            matrix `bvec'[`j', 1] = r(b_dev_`j')
+            local b_`j' = r(b_dev_`j')
+            if (`b_`j'' >= .) local bok = 0
+        }
+        local gnames growth_ne growth_nde_slope growth_nde_rate growth_nde_mean growth_nde_se ///
+            growth_nde_z growth_nde_p growth_nde_se_fixed growth_G growth_esdiff growth_bdiff growth_flag
+        local gk growth_a_slope growth_a_rate growth_a_mean growth_a_se growth_a_z growth_a_p ///
+            growth_flag growth_dir growth_b_se growth_nde_bcov
+        foreach s of local gnames {
+            local `s' = .
+        }
+        forvalues j = 1/`KM' {
+            foreach s of local gk {
+                local `s'_`j' = .
+            }
+        }
+        *-> profiles: each a_k, and the total (b = 0); NDE = total - sum b_k a_k
+        if (`bok') {
+            tempvar ket
+            local tslope = .
+            local tmean = .
+            forvalues j = 1/`KM' {
+                local ge ""
+                if (`j' == 1) local ge genet(`ket')
+                _med2s_growth, uy(`uY') um(`u`j'') trrows(`trrows') urows(`urows') touse(`touse') ///
+                    treatment(`treatment') unitvar(`unitvar') timevar(`timevar') ///
+                    badj(0) minsupp(`minsupp') `ge' `wopt'
+                if (`j' == 1) {
+                    local growth_ne = r(growth_ne)
+                    local tslope = r(growth_nde_slope)
+                    local tmean  = r(growth_nde_mean)
+                }
+                local growth_a_slope_`j' = r(growth_a_slope)
+                local growth_a_mean_`j'  = r(growth_a_mean)
+                local growth_a_rate_`j'  = r(growth_a_rate)
+            }
+            if (`growth_ne' >= 3 & `growth_ne' < .) {
+                local growth_nde_slope = `tslope'
+                local growth_nde_mean  = `tmean'
+                forvalues j = 1/`KM' {
+                    local growth_nde_slope = `growth_nde_slope' - `b_`j''*`growth_a_slope_`j''
+                    local growth_nde_mean  = `growth_nde_mean' - `b_`j''*`growth_a_mean_`j''
+                }
+                if (abs(`growth_nde_mean') > 1e-8) local growth_nde_rate = `growth_nde_slope'/abs(`growth_nde_mean')
+
+                *-> the joint b's influence (placebo rows from a refit, as med2s)
+                tempvar Dq uYp estp plrows
+                _med2s_pseudotreat if `touse', treatment(`treatment') unitvar(`unitvar') ///
+                    timevar(`timevar') gap(`=`adjgap'+`anticipation'') k(`adjk') gen(`Dq')
+                quietly med2s_firststage `outcome' if `touse' & `treatment'==0 `wt', absorb(`absorb') ///
+                    treatment(`Dq') covars(`covars') gen(`uYp') `keepsingletons'
+                local uMp ""
+                local psis ""
+                forvalues j = 1/`KM' {
+                    tempvar p`j' s`j'
+                    local m : word `j' of `mediator'
+                    quietly med2s_firststage `m' if `touse' & `treatment'==0 `wt', ///
+                        absorb(`absorb') treatment(`Dq') covars(`covarsm') gen(`p`j'') `keepsingletons'
+                    local uMp `uMp' `p`j''
+                    qui gen double `s`j'' = 0 if `touse'
+                    local psis `psis' `s`j''
+                }
+                qui gen byte `estp' = `touse' & `treatment'==0 & !missing(`uYp')
+                foreach u of local uMp {
+                    qui replace `estp' = 0 if missing(`u')
+                }
+                qui gen byte `plrows' = `estp' & `Dq'==1
+                tempname brep
+                mata: st_matrix("`brep'", _med2s_mpsib("`uY'", "`uM'", "`trrows'", "`uYp'", "`uMp'", ///
+                    "`plrows'", "`unitvar'", "`x'", "`wv'", "`psis'"))
+                local growth_bdiff = 0
+                forvalues j = 1/`KM' {
+                    local growth_bdiff = max(`growth_bdiff', reldif(`brep'[`j', 1], `b_`j''))
+                }
+
+                *-> event-study SEs
+                local qy ""
+                local qm ""
+                if ("`covars'" != "") {
+                    fvrevar `covars' if `est'
+                    local qy "`r(varlist)'"
+                }
+                if ("`covarsm'" != "") {
+                    fvrevar `covarsm' if `est'
+                    local qm "`r(varlist)'"
+                }
+                tempvar ay
+                qui gen double `ay' = .
+                local ams ""
+                forvalues j = 1/`KM' {
+                    tempvar am`j'
+                    qui gen double `am`j'' = .
+                    local ams `ams' `am`j''
+                }
+                tempname GR
+                mata: st_matrix("`GR'", _med2s_mgrowthes("`outcome'", "`mediator'", "`qy'", "`qm'", ///
+                    "`absorb'", "`treatment'", "`est'", "`clnum'", "`ket'", "`wv'", "`bvec'", ///
+                    1e-12, 2000, "`ay'", "`ams'", "`psis'"))
+                capture scalar drop __med2s_rmax
+                local es_n = `GR'[1, 1]
+                local growth_nde_se = `GR'[1, 2]
+                local growth_nde_se_fixed = `GR'[1, 3]
+                local growth_G = `GR'[1, 4]
+                if (`growth_nde_se' < . & `growth_nde_se' > 0) {
+                    local growth_nde_z = `es_n'/`growth_nde_se'
+                    local growth_nde_p = 2*normal(-abs(`growth_nde_z'))
+                }
+                local growth_esdiff = reldif(`es_n', `growth_nde_slope')
+                forvalues j = 1/`KM' {
+                    local es_a = `GR'[1, 6 + 4*`j' - 3]
+                    local growth_a_se_`j'     = `GR'[1, 6 + 4*`j' - 2]
+                    local growth_b_se_`j'     = `GR'[1, 6 + 4*`j' - 1]
+                    local growth_nde_bcov_`j' = `GR'[1, 6 + 4*`j']
+                    if (`growth_a_se_`j'' < . & `growth_a_se_`j'' > 0 & `growth_nde_se' < . & `growth_nde_se' > 0) {
+                        local growth_a_z_`j' = `es_a'/`growth_a_se_`j''
+                        local growth_a_p_`j' = 2*normal(-abs(`growth_a_z_`j''))
+                        local growth_flag_`j' = (`growth_a_p_`j'' < 0.05 & `growth_nde_p' < 0.05)
+                        local growth_dir_`j' = sign(`es_a' * `es_n')
+                        if (`growth_flag' >= .) local growth_flag = 0
+                        if (`growth_flag_`j'') local growth_flag = 1
+                    }
+                    local growth_esdiff = max(`growth_esdiff', reldif(`es_a', `growth_a_slope_`j''))
+                }
+            }
+        }
+
+        local tref = cond(`trend_ref' == 1, "t, clustered", "F")
+        display as txt _n "Unit trends in untreated residuals (`tref')"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(25) "F" _col(35) "t" _col(42) "P-value"
+        display as txt "{hline 13}{c +}{hline 64}"
+        forvalues j = 1/`KM' {
+            local lab = abbrev("`: word `j' of `mediator''", 12)
+            _med2s_trow "`lab'" `trend_m_f_`j'' `trend_m_t_`j'' `trend_m_p_`j'', fmt(%9.2f %9.2f %9.3f)
+        }
+        _med2s_trow "Y" `trend_y_f' `trend_y_t' `trend_y_p', fmt(%9.2f %9.2f %9.3f)
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if (`trend_flag') {
+            local lowk ""
+            forvalues j = 1/`KM' {
+                if (`trend_flag_`j'') local lowk `lowk' `: word `j' of `mediator''
+            }
+            display as error "Unit trends (p < .05) in:`lowk'. Report as a limitation."
+        }
+        else display as txt "No unit trends in the mediators (flag: p < .05)."
+
+        display as txt _n "Joint growth over " as res `growth_ne' as txt " event times, against the joint NDE"
+        display as txt "{hline 13}{c TT}{hline 64}"
+        display as txt _col(14) "{c |}" _col(21) "Slope" _col(30) "Std err" _col(42) "P>|z|"
+        display as txt "{hline 13}{c +}{hline 64}"
+        forvalues j = 1/`KM' {
+            local lab = abbrev("`: word `j' of `mediator''", 10)
+            _med2s_trow "a `lab'" `growth_a_slope_`j'' `growth_a_se_`j'' `growth_a_p_`j'', fmt(%9.0g %9.0g %9.3f)
+        }
+        _med2s_trow "direct" `growth_nde_slope' `growth_nde_se' `growth_nde_p', fmt(%9.0g %9.0g %9.3f)
+        display as txt "{hline 13}{c BT}{hline 64}"
+        if (`growth_flag' == 1) {
+            local lowk ""
+            forvalues j = 1/`KM' {
+                if (`growth_flag_`j'' == 1) local lowk `lowk' `: word `j' of `mediator''
+            }
+            display as error "Joint growth (both p < .05) with:`lowk'. Report as a limitation."
+        }
+        else if (`growth_flag' == 0) display as txt "No joint growth (flag: both p < .05)."
+        else display as txt "Not computed: fewer than 3 event times, or b undefined."
+
+        foreach s in trend_y_share trend_y_f trend_y_p trend_y_t trend_nunits trend_ref trend_G trend_flag `gnames' {
+            return scalar `s' = ``s''
+        }
+        forvalues j = 1/`KM' {
+            foreach s in trend_m_share trend_m_f trend_m_p trend_m_t trend_m_q trend_m_dfr ///
+                trend_corr trend_slope trend_ref trend_G trend_flag `gk' {
+                return scalar `s'_`j' = ``s'_`j''
+            }
+        }
+    }
+
+    if (`want_cl') {
+        _med2s_clusters if `touse', cluster(`clnum') unitvar(`unitvar') treatment(`treatment') `wopt'
+        foreach s in G G_treated units G_eff hhi nested {
+            local cl_`s' = r(`s')
+        }
+        display as txt _n "Clusters: " as res `cl_G' as txt " (" as res `cl_G_treated' ///
+            as txt " with treated rows); effective " as res %4.1f `cl_G_eff' as txt "."
+        if (!`cl_nested') display as error "Units are not nested in clusters: some unit is in more than one."
+        foreach s in G G_treated units G_eff hhi nested {
+            return scalar cl_`s' = `cl_`s''
+        }
+    }
+    return scalar K = `KM'
+    return scalar anticipation = `anticipation'
+    return scalar antic_n = `antic_n'
+    return local mediator "`mediator'"
+    return local tests "`tests'"
+    return local wtype "`weight'"
+    return local wexp  `"`exp'"'
 end

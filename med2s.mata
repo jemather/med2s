@@ -4,7 +4,10 @@
 * 1.1.0 (2026-12-28, version string "1.1.0-3", branch multimed)  Several mediators:
 *      _med2s_mmom() (within-unit moment matrices), _med2s_mquad() (clustered
 *      SE of u'(S1 - S0)u) and _med2s_mjoint() (joint b-path, joint and
-*      per-mediator signal flags), for _med2s_multi. med2s's own code, not
+*      per-mediator signal flags), for _med2s_multi; _med2s_mpsib() (the
+*      joint b's influence) and _med2s_mgrowthes() (joint-growth SEs), for
+*      med2s_diag; _med2s_msens_eval() (b at a confounding vector, per
+*      draw), for med2s_sens and med2s_report. med2s's own code, not
 *      did2s's. Ported from med2s-py's multi.py (prototype); the existing
 *      functions are unchanged.
 * 1.1.0 (version string "1.1.0-2")  Weights in med2s_diag: _med2s_att() and
@@ -87,6 +90,9 @@ capture mata mata drop _med2s_prob()
 capture mata mata drop _med2s_mmom()
 capture mata mata drop _med2s_mquad()
 capture mata mata drop _med2s_mjoint()
+capture mata mata drop _med2s_mpsib()
+capture mata mata drop _med2s_mgrowthes()
+capture mata mata drop _med2s_msens_eval()
 mata:
 
   string scalar _med2s_mata_ver()
@@ -661,13 +667,14 @@ mata:
      (weighted) least squares, as areg. c = R'W ry/df, S = R'W R/df, with
      df = n - units - #x (weighted: sum w - sum_units mean w - #x mean w).
      Returns 0 when there are no rows or df <= 0; then c, S, R are missing.
-     R (n x K) and ry are the partialled values, w the row weights (1s). */
+     R (n x K) and ry are the partialled values, w the row weights (1s);
+     all three are returned. */
   real scalar _med2s_mmom(string scalar yv, string scalar mv, string scalar rows,
                           string scalar unitv, string scalar xv, string scalar wv,
                           real colvector c, real matrix S, real scalar df,
-                          real matrix R, real colvector w)
+                          real matrix R, real colvector w, real colvector ry)
   {
-    real colvector y, u, p, ends, g, ry, sw, uw
+    real colvector y, u, p, ends, g, sw, uw
     real matrix M, X, Z, mu, B
     real scalar n, K, nx, nu, W, dfr
 
@@ -676,6 +683,7 @@ mata:
     S = J(K, K, .)
     df = .
     R = J(0, K, .)
+    ry = J(0, 1, .)
     y = st_data(., yv, rows)
     n = rows(y)
     if (n == 0) return(0)
@@ -767,7 +775,7 @@ mata:
                      string scalar unitv, string scalar xv, string scalar wv,
                      string scalar clv, string scalar outnames)
   {
-    real colvector c1, c0, w1, w0, cl1, cl0, b, L, ssh, dS1, u
+    real colvector c1, c0, w1, w0, cl1, cl0, b, L, ssh, dS1, u, ry1, ry0
     real matrix S1, S0, R1, R0, Dm, V, Dinv, sig
     real scalar df1, df0, K, ok1, ok0, k, j, lam, pd, se, G, t, sk
     real rowvector qs
@@ -778,8 +786,8 @@ mata:
     b = J(K, 1, .)
     sig = J(K, 3, .)
     ssh = J(K, 1, .)
-    ok1 = _med2s_mmom(y1, m1, rows1, unitv, xv, wv, c1, S1, df1, R1, w1)
-    ok0 = _med2s_mmom(y0, m0, rows0, unitv, xv, wv, c0, S0, df0, R0, w0)
+    ok1 = _med2s_mmom(y1, m1, rows1, unitv, xv, wv, c1, S1, df1, R1, w1, ry1)
+    ok0 = _med2s_mmom(y0, m0, rows0, unitv, xv, wv, c0, S0, df0, R0, w0, ry0)
     lam = .
     se = .
     G = .
@@ -827,6 +835,195 @@ mata:
     st_matrix(nm[6], sig)
     st_matrix(nm[7], ssh)
     st_matrix(nm[8], (lam, se, t, G, pd, ok1 & ok0))
+  }
+
+
+  /* Row influence of the joint adjusted b on itself, for the joint-growth
+     test's NDE-slope SE (med2s_diag with several mediators; as _med2s_bpsi
+     for one): psi_b = (S1 - S0)^-1 [w (r (r_y - r'b) - m)] / df on treated
+     rows, minus the same on placebo rows, m the (weighted) mean, b rebuilt
+     here. Stores the K columns in the variables psinames (on rows1 and rows0;
+     the caller sets 0 elsewhere). Returns b (K x 1; missing, and nothing
+     stored, unless S1 - S0 is positive definite). */
+  real colvector _med2s_mpsib(string scalar y1, string scalar m1, string scalar rows1,
+                              string scalar y0, string scalar m0, string scalar rows0,
+                              string scalar unitv, string scalar xv, string scalar wv,
+                              string scalar psinames)
+  {
+    real colvector c1, c0, w1, w0, ry1, ry0, b
+    real matrix S1, S0, R1, R0, Dm, Dinv, z1, z0, P
+    real scalar df1, df0, K
+    string rowvector pn
+
+    pn = tokens(psinames)
+    K = cols(tokens(m1))
+    b = J(K, 1, .)
+    if (!_med2s_mmom(y1, m1, rows1, unitv, xv, wv, c1, S1, df1, R1, w1, ry1)) return(b)
+    if (!_med2s_mmom(y0, m0, rows0, unitv, xv, wv, c0, S0, df0, R0, w0, ry0)) return(b)
+    Dm = S1 - S0
+    if (min(symeigenvalues((Dm + Dm') / 2)) <= 0) return(b)
+    b = lusolve(Dm, c1 - c0)
+    Dinv = luinv(Dm)
+    z1 = R1 :* (ry1 - R1 * b)
+    z0 = R0 :* (ry0 - R0 * b)
+    z1 = w1 :* (z1 :- quadcolsum(w1 :* z1) / quadsum(w1))
+    z0 = w0 :* (z0 :- quadcolsum(w0 :* z0) / quadsum(w0))
+    P = z1 * Dinv / df1
+    st_store(., pn, rows1, P)
+    P = -(z0 * Dinv) / df0
+    st_store(., pn, rows0, P)
+    return(b)
+  }
+
+  /* The joint-growth slopes' first-stage-corrected cluster SEs with several
+     mediators (as _med2s_growthes for one). One event study per variable on
+     the rows of tousename (one dummy per event time in etname); the NDE
+     profile is total - sum_k b_k a_k, so its cluster score is the fixed-b
+     score minus sum_k s_A,k x b_k's score (psinames, from _med2s_mpsib).
+     bname: a K x 1 Stata matrix. adjm, psinames: K names each. Returns
+     (nde_slope, nde_se, nde_se_fixed, G, ne, rmax, then for each k:
+     a_slope_k, a_se_k, b_se_k, nde_bcov_k). */
+  real rowvector _med2s_mgrowthes(string scalar yname, string scalar mnames, string scalar qy,
+                                  string scalar qm, string scalar fenames, string scalar treatname,
+                                  string scalar tousename, string scalar clname, string scalar etname,
+                                  string scalar wname, string scalar bname, real scalar tol,
+                                  real scalar maxiter, string scalar adjy, string scalar adjms,
+                                  string scalar psinames)
+  {
+    struct _med2s_prob scalar sy, sm
+    real colvector uy, um, et, lev, clv, p, w, bw, betay, betam, b, gnf, gn, pb, sa, ga
+    real matrix X2, bread, SY, SM, info, AY, AN, PS, out
+    real scalar N, K, ne, k, G, g, rmax, sn
+    string rowvector mn, am, pn
+
+    mn = tokens(mnames)
+    am = tokens(adjms)
+    pn = tokens(psinames)
+    K = cols(mn)
+    b = st_matrix(bname)
+    sy = _med2s_setup(yname, qy, fenames, treatname, tousename, wname, tol, maxiter, adjy)
+    rmax = sy.rmax
+    uy = st_data(., adjy, tousename)
+    et = st_data(., etname, tousename)
+    N  = rows(uy)
+    lev = uniqrows(select(et, et :< .))
+    ne = rows(lev)
+    if (ne < 3) return((., ., ., ., ne, rmax, J(1, 4 * K, .)))
+    X2 = J(N, ne, 0)
+    for (k = 1; k <= ne; k++) {
+      X2[., k] = (et :== lev[k])
+    }
+    if (wname == "") bread = invsym(cross(X2, X2))
+    else bread = invsym(cross(X2, sy.w, X2))
+    if (wname == "") betay = bread * cross(X2, uy)
+    else betay = bread * cross(X2, sy.w, uy)
+    SY = _med2s_hdfe_S(sy, X2, uy - X2 * betay, tol, maxiter)
+    if (sy.rmax > rmax) rmax = sy.rmax
+
+    clv  = st_data(., clname, tousename)
+    p    = order(clv, 1)
+    info = panelsetup(clv[p], 1)
+    G    = rows(info)
+    AY = J(G, ne, 0)
+    SY = SY[p, .]
+    for (g = 1; g <= G; g++) {
+      AY[g, .] = colsum(panelsubmatrix(SY, g, info))
+    }
+    w  = lev :- mean(lev)
+    w  = w / cross(w, w)
+    bw = bread * w
+    sn = cross(w, betay)
+    AN = AY
+    PS = J(G, K, 0)
+    sa = J(K, 1, .)
+    out = J(1, 4 * K, .)
+    for (k = 1; k <= K; k++) {
+      sm = _med2s_setup(mn[k], qm, fenames, treatname, tousename, wname, tol, maxiter, am[k])
+      if (sm.rmax > rmax) rmax = sm.rmax
+      um = st_data(., am[k], tousename)
+      if (wname == "") betam = bread * cross(X2, um)
+      else betam = bread * cross(X2, sm.w, um)
+      SM = _med2s_hdfe_S(sm, X2, um - X2 * betam, tol, maxiter)
+      if (sm.rmax > rmax) rmax = sm.rmax
+      SM = SM[p, .]
+      pb = st_data(., pn[k], tousename)
+      _editmissing(pb, 0)
+      pb = pb[p]
+      for (g = 1; g <= G; g++) {
+        AN[g, .] = AN[g, .] - b[k] * colsum(panelsubmatrix(SM, g, info))
+        PS[g, k] = colsum(panelsubmatrix(pb, g, info))
+      }
+      sa[k] = cross(w, betam)
+      sn = sn - b[k] * sa[k]
+      ga = J(G, 1, 0)
+      for (g = 1; g <= G; g++) {
+        ga[g] = colsum(panelsubmatrix(SM, g, info)) * bw
+      }
+      out[4 * k - 3] = sa[k]
+      out[4 * k - 2] = sqrt(cross(ga, ga))
+      out[4 * k - 1] = sqrt(cross(PS[., k], PS[., k]))
+    }
+    gnf = AN * bw
+    gn  = gnf - PS * sa
+    for (k = 1; k <= K; k++) {
+      out[4 * k] = cross(gnf, PS[., k])
+    }
+    return((sn, sqrt(cross(gn, gn)), sqrt(cross(gnf, gnf)), G, ne, rmax, out))
+  }
+
+
+  /* med2s_sens with several mediators (pi = 0): on the draws in memory
+     (med2s_ci's saving() file), b(kappa) = (S1 - S0)^-1 (c1 - c0 - kappa) per
+     draw, defined only when every variable is present, every v1_k = S1_kk > 0
+     and S1 - S0 is positive definite (lambda_min > 1e-10 lambda_max, > 0).
+     kapname: a K x 1 Stata matrix. Stores NIE, NDE and NIE_1..NIE_K in the
+     K + 2 variables outvars (missing where b is undefined). */
+  void _med2s_msens_eval(real scalar K, string scalar kapname, string scalar outvars)
+  {
+    real matrix S1, S0, C1, C0, A, OUT, Dm
+    real colvector tot, kap, L, b, dc
+    real scalar B, i, j, l, ok
+    string rowvector on
+
+    on = tokens(outvars)
+    kap = st_matrix(kapname)
+    tot = st_data(., "total")
+    B = rows(tot)
+    S1 = J(B, K * K, .)
+    S0 = J(B, K * K, .)
+    for (j = 1; j <= K; j++) {
+      for (l = j; l <= K; l++) {
+        S1[., (j - 1) * K + l] = st_data(., "S1_" + strofreal(j) + strofreal(l))
+        S0[., (j - 1) * K + l] = st_data(., "S0_" + strofreal(j) + strofreal(l))
+        S1[., (l - 1) * K + j] = S1[., (j - 1) * K + l]
+        S0[., (l - 1) * K + j] = S0[., (j - 1) * K + l]
+      }
+    }
+    C1 = J(B, K, .)
+    C0 = J(B, K, .)
+    A  = J(B, K, .)
+    for (j = 1; j <= K; j++) {
+      C1[., j] = st_data(., "c1_" + strofreal(j))
+      C0[., j] = st_data(., "c0_" + strofreal(j))
+      A[., j]  = st_data(., "a_" + strofreal(j))
+    }
+    OUT = J(B, K + 2, .)
+    for (i = 1; i <= B; i++) {
+      ok = !hasmissing(S1[i, .]) & !hasmissing(S0[i, .]) & !hasmissing(C1[i, .]) &
+           !hasmissing(C0[i, .]) & !hasmissing(A[i, .]) & tot[i] < .
+      if (!ok) continue
+      Dm = rowshape(S1[i, .], K) - rowshape(S0[i, .], K)
+      if (min(diagonal(rowshape(S1[i, .], K))) <= 0) continue
+      L = symeigenvalues((Dm + Dm') / 2)'
+      if (!(min(L) > 0 & min(L) > 1e-10 * max((max(L), 0)))) continue
+      dc = (C1[i, .] - C0[i, .])' - kap
+      b = lusolve(Dm, dc)
+      if (hasmissing(b)) continue
+      OUT[i, 3..(K + 2)] = A[i, .] :* b'
+      OUT[i, 1] = quadsum(OUT[i, 3..(K + 2)])
+      OUT[i, 2] = tot[i] - OUT[i, 1]
+    }
+    st_store(., on, OUT)
   }
 
 end

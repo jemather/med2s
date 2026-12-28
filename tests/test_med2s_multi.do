@@ -1,6 +1,6 @@
 *------------------------------------------------------------------------------
 * test_med2s_multi.do  --  med2s with several mediators, r2 (2026-12-28, branch
-* multimed). r3: med2s_ci (C). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
+* multimed). r5: med2s_sens, med2s_report (S). r4: med2s_diag (D). r3: med2s_ci (C). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
 * Python prototype med2s_multi (med2s-py branch multimed), written by
 * python tests/stata/make_multi_fixtures.py into tests/multimed/ (copied here).
 *
@@ -16,13 +16,21 @@
 *   C  med2s_ci with two or more mediators: point values = med2s; each saved
 *      draw = med2s on the same bsample draw, rebuilt by hand; percentile CIs
 *      and the undefined count from the saved draws; weights passed through
+*   D  med2s_diag with two or more mediators: every returned value and the
+*      placebo grid against Python's med2s_multi_diag (3 panels, 7 specs,
+*      weighted or not; plus mmg, where M2's joint-growth and unit-trend flags
+*      fire)
+*   S  med2s_sens and med2s_report with several mediators: on med2s_ci's
+*      draws (mm3, 25 reps; mm2 weighted, 40 reps), the sensitivity table, the
+*      joint and per-mediator breakdown shares and the report table against
+*      Python's values on the same draws (replayed); pi() refused
 *   E  refusals: version(levels), minsignal(), repeated mediator, outcome as
 *      mediator, more than 9 mediators
 *------------------------------------------------------------------------------
 clear all
 set more off
 version 16
-display as txt "test_med2s_multi.do r3"
+display as txt "test_med2s_multi.do r5"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -120,7 +128,7 @@ program define _cmpmm, rclass
     local unmatched = r(N)
     if (`unmatched') {
         display as error "`label': `unmatched' value(s) on one side only"
-        list `keys' name _merge if _merge != 3 in 1/20, noobs
+        list `keys' name _merge if _merge != 3, noobs
     }
     qui gen double rd = abs(stata - python) / max(1, abs(python))
     qui gen byte bad = (_merge != 3) | (missing(stata) != missing(python)) | (rd > `tol' & rd < .)
@@ -392,9 +400,190 @@ qui med2s_ci [pw=wt], outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) 
 _t "C5 weights: med2s_ci point = weighted med2s; reps ran" ///
     (reldif(r(dev_nie), `wn') < 1e-12 & reldif(r(b_dev_2), `wb') < 1e-12 & r(nfail) == 0 & r(nvalid) == 5)
 
+
+*==============================================================================
+* D  med2s_diag with several mediators
+*==============================================================================
+local dspec0 cluster(state)
+local dspec1 cluster(unit)
+local dspec2 cluster(state) anticipation(1)
+local dspec3 cluster(state) covars(xc)
+local dspec4 cluster(state) x(xc)
+local dspec5 cluster(state) keepsingletons
+local dspec6 cluster(cl_str) antk(3) gap(0 2) k(2 3)
+tempfile dmine dref pmine pref
+tempname df pfp
+postfile `df' str8 panel int spec byte weighted str32 name double stata using `dmine'
+postfile `pfp' str8 panel int spec byte weighted int row str8 col double stata using `pmine'
+foreach p in mm2 mm3 mmcol mmg {
+    import delimited using `"$FIX/`p'.csv"', clear asdouble case(preserve)
+    local meds M1 M2
+    if ("`p'" == "mm3") local meds M1 M2 M3
+    local specs 0 1 2 3 4 5 6
+    if (inlist("`p'", "mmcol", "mmg")) local specs 0
+    foreach i of local specs {
+        foreach w in 0 1 {
+            local wt ""
+            if (`w') local wt "[pw=wt]"
+            qui med2s_diag `wt', outcome(Y) mediator(`meds') absorb(unit time) treatment(D) `dspec`i''
+            local sc : r(scalars)
+            foreach s of local sc {
+                if ("`s'" != "K") post `df' ("`p'") (`i') (`w') ("`s'") (r(`s'))
+            }
+            tempname PM
+            matrix `PM' = r(placebo)
+            local cn : colnames `PM'
+            forvalues r = 1/`=rowsof(`PM')' {
+                local c = 0
+                foreach col of local cn {
+                    local ++c
+                    local pc = subinstr("`col'", "b_", "b", 1)
+                    post `pfp' ("`p'") (`i') (`w') (`r') ("`pc'") (`PM'[`r', `c'])
+                }
+            }
+        }
+    }
+}
+postclose `df'
+postclose `pfp'
+* Stata names -> Python names (per-mediator suffix _k -> Python's k)
+use `dmine', clear
+qui gen str32 pn = name
+foreach rx in "^ant_a_([0-9])$" "^ant_flag_([0-9])$" "^trend_corr_([0-9])$" "^trend_slope_([0-9])$" ///
+    "^trend_ref_([0-9])$" "^trend_G_([0-9])$" "^trend_flag_([0-9])$" "^growth_flag_([0-9])$" ///
+    "^growth_dir_([0-9])$" "^growth_nde_bcov_([0-9])$" {
+    local stem = substr("`rx'", 2, strpos("`rx'", "_(") - 2)
+    qui replace pn = "`stem'" + regexs(1) if regexm(name, "`rx'")
+}
+qui replace pn = "ant_a" + regexs(2) + "_" + regexs(1) if regexm(name, "^ant_a_(se|z|p)_([0-9])$")
+qui replace pn = "trend_m" + regexs(2) + "_" + regexs(1) if regexm(name, "^trend_m_(share|f|p|t|q|dfr)_([0-9])$")
+qui replace pn = "growth_a" + regexs(2) + "_" + regexs(1) if regexm(name, "^growth_a_(slope|rate|mean|se|z|p)_([0-9])$")
+qui replace pn = "growth_b" + regexs(1) + "_se" if regexm(name, "^growth_b_se_([0-9])$")
+drop name
+rename pn name
+qui save `dmine', replace
+import delimited using `"$FIX/mm_diag.csv"', clear asdouble stringcols(1 4) numericcols(5)
+rename value python
+qui save `dref'
+_cmpmm `dmine' `dref' "panel spec weighted" 1e-11 "D diagnostics"
+_t "D1 every med2s_diag value equals Python (rel 1e-11)" (r(nbad) == 0)
+import delimited using `"$FIX/mm_diag_placebo.csv"', clear asdouble stringcols(1 5) numericcols(6)
+rename value python
+* the collinear pair's joint t is rounding noise
+qui drop if panel == "mmcol" & col == "t_lam"
+rename col name
+qui save `pref'
+use `pmine', clear
+qui drop if panel == "mmcol" & col == "t_lam"
+rename col name
+qui save `pmine', replace
+_cmpmm `pmine' `pref' "panel spec weighted row" 1e-11 "D placebo grid"
+_t "D2 every placebo-grid value equals Python (rel 1e-11)" (r(nbad) == 0)
+use `dmine', clear
+qui keep if panel == "mmg" & inlist(name, "growth_flag", "growth_flag2", "trend_flag2")
+qui count if stata != 1
+_t "D3 mmg: the joint-growth and unit-trend flags fire for M2 (weighted or not)" (_N == 6 & r(N) == 0)
+
+
+*==============================================================================
+* S  med2s_sens and med2s_report with several mediators
+*==============================================================================
+tempfile smine srmine rpmine drw_mm drw_mm2w
+tempname sf sr
+postfile `sf' str8 run int row str16 col double stata using `smine'
+postfile `sr' str8 run str24 name double stata using `srmine'
+foreach run in mm mm2w {
+    if ("`run'" == "mm") {
+        import delimited using `"$FIX/mm3.csv"', clear asdouble case(preserve)
+        qui med2s_ci, outcome(Y) mediator(M1 M2 M3) absorb(unit time) treatment(D) ///
+            cluster(state) reps(25) seed(731) dots(0) saving(`drw_mm')
+        local K 3
+    }
+    else {
+        import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
+        qui med2s_ci [pw=wt], outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) ///
+            cluster(state) reps(40) seed(99) dots(0) saving(`drw_mm2w')
+        local K 2
+    }
+    med2s_sens using `drw_`run''
+    tempname SM
+    matrix `SM' = r(sens)
+    local cn : colnames `SM'
+    forvalues i = 1/`=rowsof(`SM')' {
+        local c = 0
+        foreach col of local cn {
+            local ++c
+            local pc "`col'"
+            if (regexm("`col'", "^b_([0-9])$")) local pc = "b" + regexs(1)
+            if (regexm("`col'", "^nie_([0-9])$")) local pc = "nie" + regexs(1)
+            if (regexm("`col'", "^nie_([0-9])_(lo|hi)$")) local pc = "nie" + regexs(1) + "_" + regexs(2)
+            if (regexm("`col'", "^ci_has0_([0-9])$")) local pc = "ci" + regexs(1) + "_has0"
+            post `sf' ("`run'") (`i') ("`pc'") (`SM'[`i', `c'])
+        }
+    }
+    foreach s in nie_pe total_pe level lowsignal breakdown_share {
+        post `sr' ("`run'") ("`s'") (r(`s'))
+    }
+    forvalues j = 1/`K' {
+        post `sr' ("`run'") ("b`j'_pe") (r(b_pe_`j'))
+        post `sr' ("`run'") ("a`j'_pe") (r(a_pe_`j'))
+        post `sr' ("`run'") ("breakdown_share`j'") (r(breakdown_share_`j'))
+    }
+}
+postclose `sf'
+postclose `sr'
+import delimited using `"$FIX/mm_sens_table.csv"', clear asdouble stringcols(1 3) numericcols(4)
+rename value python
+rename col name
+tempfile sref
+qui save `sref'
+use `smine', clear
+rename col name
+qui save `smine', replace
+_cmpmm `smine' `sref' "run row" 1e-11 "S sensitivity table"
+_t "S1 med2s_sens table equals Python on the same draws (rel 1e-11)" (r(nbad) == 0)
+import delimited using `"$FIX/mm_sens_r.csv"', clear asdouble stringcols(1 2) numericcols(3)
+rename value python
+tempfile srref
+qui save `srref'
+_cmpmm `srmine' `srref' "run" 1e-11 "S sensitivity scalars and breakdowns"
+_t "S2 joint and per-mediator breakdown shares equal Python (rel 1e-11)" (r(nbad) == 0)
+
+med2s_report `drw_mm' `drw_mm2w'
+tempname RT
+matrix `RT' = r(table)
+local cn : colnames `RT'
+tempname rf
+postfile `rf' int row str16 name double stata using `rpmine'
+forvalues i = 1/`=rowsof(`RT')' {
+    local c = 0
+    foreach col of local cn {
+        local ++c
+        post `rf' (`i') ("`col'") (`RT'[`i', `c'])
+    }
+}
+postclose `rf'
+import delimited using `"$FIX/mm_report.csv"', clear asdouble numericcols(1 3) stringcols(2)
+rename value python
+rename col name
+tempfile rpref
+qui save `rpref'
+_cmpmm `rpmine' `rpref' "row" 1e-11 "S report table"
+_t "S3 med2s_report table equals Python (rel 1e-11)" (r(nbad) == 0)
+capture med2s_sens using `drw_mm', pi(.2)
+_t "S4 pi() refused with several mediators" (_rc == 198)
+capture med2s_report `drw_mm', pi(.2)
+local r1 = _rc
+import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
+tempfile one
+qui med2s_ci, outcome(Y) mediator(M1) absorb(unit time) treatment(D) cluster(state) reps(5) seed(1) dots(0) saving(`one')
+capture med2s_report `drw_mm' `one'
+_t "S5 report: pi() refused; one- and several-mediator files not mixed" (`r1' == 198 & _rc == 198)
+
 *==============================================================================
 * E  refusals
 *==============================================================================
+import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
 capture med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) version(levels) quietly
 _t "E1 version(levels) refused with two mediators" (_rc == 198)
 capture med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) minsignal(.3) quietly
@@ -413,6 +602,7 @@ _t "E5 more than 9 mediators refused" (_rc == 198)
 * the displays run (read in the log)
 med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state)
 med2s_ci, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) reps(10) seed(5)
+med2s_diag, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state)
 
 display as txt _n "test_med2s_multi.do: $T_N checks, $T_FAIL failed"
 if ($T_FAIL > 0) exit 9
