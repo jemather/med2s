@@ -1,4 +1,7 @@
-*! med2s 1.1.0  2026-12-27  did2s-based mediation for staggered-adoption DiD
+*! med2s 1.1.0  2026-12-28  did2s-based mediation for staggered-adoption DiD
+*  1.1.0  (2026-12-28, branch multimed) mediator() takes a varlist. With one
+*         variable nothing changes; with two or more, med2s hands the call to
+*         _med2s_multi (joint placebo-adjusted b-path; see that file).
 *  1.1.0  (2026-12-27) Display: with no placebo rows left (pl_n 0) the note says so, not
 *         "d = v1 - v0 <= 0" (d is missing then). Results unchanged.
 *  1.1.0  (2026-12-16) Compact display: estimation-table header and one table (Total,
@@ -71,13 +74,20 @@
 *   Adjusted quantities have no naive SE; inference is med2s_ci.
 *------------------------------------------------------------------------------
 program define med2s, rclass sortpreserve
-    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    local cmdline `"`0'"'
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
         ABSorb(varlist numeric) TREATment(varname) [ CLUSTER(varname) ///
         X(varlist numeric) VERSION(string) BPATH(string) ///
         ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) MINSIGNAL(real 0) ///
         SIGCRIT(string) UNITvar(varname numeric) TIMEvar(varname numeric) ///
         GENest(name) QUIetly COVars(varlist fv) COVARSM(varlist fv) ///
         LEAN ANTicipation(integer 0) KEEPSINGletons ]
+
+    if (`: word count `mediator'' > 1) {
+        _med2s_multi `cmdline'
+        return add
+        exit
+    }
 
     _med2s_mata
     _med2s_parsesig `"`sigcrit'"'

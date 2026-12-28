@@ -1,6 +1,12 @@
 *------------------------------------------------------------------------------
-* med2s.mata  --  med2s package 1.1.0 (2026-12-14)
+* med2s.mata  --  med2s package 1.1.0 (2026-12-28)
 *
+* 1.1.0 (2026-12-28, version string "1.1.0-3", branch multimed)  Several mediators:
+*      _med2s_mmom() (within-unit moment matrices), _med2s_mquad() (clustered
+*      SE of u'(S1 - S0)u) and _med2s_mjoint() (joint b-path, joint and
+*      per-mediator signal flags), for _med2s_multi. med2s's own code, not
+*      did2s's. Ported from med2s-py's multi.py (prototype); the existing
+*      functions are unchanged.
 * 1.1.0 (version string "1.1.0-2")  Weights in med2s_diag: _med2s_att() and
 *      _med2s_growthes() take a weight variable name (wname, "" =
 *      unweighted). Weighted, the second stage is weighted least squares
@@ -78,11 +84,14 @@ capture mata mata drop _med2s_hdfe_S()
 capture mata mata drop _med2s_att()
 capture mata mata drop _med2s_growthes()
 capture mata mata drop _med2s_prob()
+capture mata mata drop _med2s_mmom()
+capture mata mata drop _med2s_mquad()
+capture mata mata drop _med2s_mjoint()
 mata:
 
   string scalar _med2s_mata_ver()
   {
-    return("1.1.0-2")
+    return("1.1.0-3")
   }
 
   struct _med2s_prob {
@@ -639,6 +648,185 @@ mata:
       bcov = .
     }
     return((sa, sqrt(cross(ga, ga)), sn, sqrt(cross(gn, gn)), K, G, rmax, sqrt(cross(gnf, gnf)), bse, bcov))
+  }
+
+
+  /* ---------------------------------------------------------------------
+     Several mediators (1.1.0-3; med2s's own code, ported from med2s-py
+     multi.py). Not did2s code.
+     --------------------------------------------------------------------- */
+
+  /* Within-unit moments of (y, M) on the rows of `rows', as _med2s_pmom for
+     each pair: unit means out (weighted means if w), then x partialled out by
+     (weighted) least squares, as areg. c = R'W ry/df, S = R'W R/df, with
+     df = n - units - #x (weighted: sum w - sum_units mean w - #x mean w).
+     Returns 0 when there are no rows or df <= 0; then c, S, R are missing.
+     R (n x K) and ry are the partialled values, w the row weights (1s). */
+  real scalar _med2s_mmom(string scalar yv, string scalar mv, string scalar rows,
+                          string scalar unitv, string scalar xv, string scalar wv,
+                          real colvector c, real matrix S, real scalar df,
+                          real matrix R, real colvector w)
+  {
+    real colvector y, u, p, ends, g, ry, sw, uw
+    real matrix M, X, Z, mu, B
+    real scalar n, K, nx, nu, W, dfr
+
+    K = cols(tokens(mv))
+    c = J(K, 1, .)
+    S = J(K, K, .)
+    df = .
+    R = J(0, K, .)
+    y = st_data(., yv, rows)
+    n = rows(y)
+    if (n == 0) return(0)
+    M = st_data(., mv, rows)
+    u = st_data(., unitv, rows)
+    w = (wv == "" ? J(n, 1, 1) : st_data(., wv, rows))
+    nx = 0
+    if (xv != "") {
+      X = st_data(., xv, rows)
+      nx = cols(X)
+    }
+    p = order(u, 1)
+    if (n == 1) {
+      ends = 1
+      g = 1
+    }
+    else {
+      ends = selectindex((u[p][|2 \ n|] :!= u[p][|1 \ n - 1|]) \ 1)
+      g = J(n, 1, .)
+      g[p] = runningsum(1 \ (u[p][|2 \ n|] :!= u[p][|1 \ n - 1|]))
+    }
+    nu = rows(ends)
+    Z = (y, M)
+    if (nx) Z = Z, X
+    sw = _med2s_grpsum(w, p, ends)
+    mu = _med2s_grpsum(Z :* w, p, ends) :/ sw
+    Z = Z - mu[g, .]
+    if (nx) {
+      X = Z[., (K + 2)..(K + 1 + nx)]
+      B = invsym(quadcross(X, w, X)) * quadcross(X, w, Z[., 1..(K + 1)])
+      Z = Z[., 1..(K + 1)] - X * B
+    }
+    ry = Z[., 1]
+    R = Z[., 2..(K + 1)]
+    dfr = n - nu - nx
+    df = dfr
+    if (wv != "") {
+      W = quadsum(w)
+      uw = sw :/ _med2s_grpsum(J(n, 1, 1), p, ends)
+      df = W - quadsum(uw) - nx * W / n
+    }
+    if (!(dfr > 0 & df > 0)) {
+      df = .
+      return(0)
+    }
+    c = quadcross(R, w, ry) / df
+    S = quadcross(R, w, R) / df
+    return(1)
+  }
+
+  /* Clustered SE of u'(S1 - S0)u from the row influence of the moments, as
+     _med2s_sigse: w(q - m)/df on treated rows minus the same on placebo rows,
+     q = (r'u)^2, m the (weighted) mean of q; summed within clusters,
+     se = sqrt(G/(G-1) sum z_g^2). Returns (se, G). */
+  real rowvector _med2s_mquad(real matrix R1, real matrix R0, real scalar df1,
+                              real scalar df0, real colvector u, real colvector w1,
+                              real colvector w0, real colvector cl1, real colvector cl0)
+  {
+    real colvector q1, q0, z, cl, p, ends, zg
+    real scalar G, n
+
+    q1 = (R1 * u):^2
+    q0 = (R0 * u):^2
+    z = (w1 :* (q1 :- quadsum(w1 :* q1) / quadsum(w1))) / df1 \
+        -(w0 :* (q0 :- quadsum(w0 :* q0) / quadsum(w0))) / df0
+    cl = cl1 \ cl0
+    n = rows(cl)
+    p = order(cl, 1)
+    if (n == 1) ends = 1
+    else ends = selectindex((cl[p][|2 \ n|] :!= cl[p][|1 \ n - 1|]) \ 1)
+    zg = _med2s_grpsum(z, p, ends)
+    G = rows(zg)
+    return((G > 1 ? sqrt(G / (G - 1) * quadcross(zg, zg)) : .), G)
+  }
+
+  /* Joint placebo-adjusted b-path for K mediators. Treated rows: y1, m1 on
+     rows1; placebo rows: y0, m0 (refitted residuals) on rows0; cl a numeric
+     cluster id. b = (S1 - S0)^-1 (c1 - c0), only when S1 - S0 is positive
+     definite (lambda_min > 1e-10 lambda_max and > 0; the scalar rule v1 > v0
+     when K = 1). Joint flag: lambda_min / se, se by the delta method v'(dD)v,
+     v the eigenvector of lambda_min. Per-mediator flag: s_k = 1/[(S1-S0)^-1]_kk
+     (the Schur complement), se_k = s_k^2 x the SE of u'(dD)u, u = column k of
+     (S1 - S0)^-1. outnames: eight Stata matrix names, written as
+     S1, S0, c1, c0 (only when both sets of moments exist), b (K x 1), sig
+     (K x 3: s_k, se_k, t_k), ssh (K x 1 signal shares) and J = (lambda_min,
+     se, t, G, pd, ok), ok = 1 when both sets of moments exist. */
+  void _med2s_mjoint(string scalar y1, string scalar m1, string scalar rows1,
+                     string scalar y0, string scalar m0, string scalar rows0,
+                     string scalar unitv, string scalar xv, string scalar wv,
+                     string scalar clv, string scalar outnames)
+  {
+    real colvector c1, c0, w1, w0, cl1, cl0, b, L, ssh, dS1, u
+    real matrix S1, S0, R1, R0, Dm, V, Dinv, sig
+    real scalar df1, df0, K, ok1, ok0, k, j, lam, pd, se, G, t, sk
+    real rowvector qs
+    string rowvector nm
+
+    nm = tokens(outnames)
+    K = cols(tokens(m1))
+    b = J(K, 1, .)
+    sig = J(K, 3, .)
+    ssh = J(K, 1, .)
+    ok1 = _med2s_mmom(y1, m1, rows1, unitv, xv, wv, c1, S1, df1, R1, w1)
+    ok0 = _med2s_mmom(y0, m0, rows0, unitv, xv, wv, c0, S0, df0, R0, w0)
+    lam = .
+    se = .
+    G = .
+    t = .
+    pd = .
+    if (ok1 & ok0) {
+      st_matrix(nm[1], S1)
+      st_matrix(nm[2], S0)
+      st_matrix(nm[3], c1)
+      st_matrix(nm[4], c0)
+      cl1 = st_data(., clv, rows1)
+      cl0 = st_data(., clv, rows0)
+      Dm = S1 - S0
+      dS1 = diagonal(S1)
+      for (k = 1; k <= K; k++) {
+        if (dS1[k] > 0) ssh[k] = 1 - S0[k, k] / dS1[k]
+      }
+      V = .
+      L = .
+      symeigensystem((Dm + Dm') / 2, V, L)
+      j = 1
+      for (k = 2; k <= K; k++) {
+        if (L[k] < L[j]) j = k
+      }
+      lam = L[j]
+      pd = (lam > 1e-10 * max((max(L), 0)) & lam > 0)
+      if (pd) b = lusolve(Dm, c1 - c0)
+      qs = _med2s_mquad(R1, R0, df1, df0, V[., j], w1, w0, cl1, cl0)
+      se = qs[1]
+      G = qs[2]
+      if (se < . & se > 0) t = lam / se
+      Dinv = luinv(Dm)
+      if (!hasmissing(Dinv)) {
+        for (k = 1; k <= K; k++) {
+          u = Dinv[., k]
+          sk = 1 / Dinv[k, k]
+          qs = _med2s_mquad(R1, R0, df1, df0, u, w1, w0, cl1, cl0)
+          sig[k, 1] = sk
+          sig[k, 2] = sk^2 * qs[1]
+          if (sig[k, 2] < . & sig[k, 2] > 0) sig[k, 3] = sk / sig[k, 2]
+        }
+      }
+    }
+    st_matrix(nm[5], b)
+    st_matrix(nm[6], sig)
+    st_matrix(nm[7], ssh)
+    st_matrix(nm[8], (lam, se, t, G, pd, ok1 & ok0))
   }
 
 end

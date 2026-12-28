@@ -1,0 +1,311 @@
+*------------------------------------------------------------------------------
+* test_med2s_multi.do  --  med2s with several mediators, r1 (2026-12-28, branch
+* multimed). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
+* Python prototype med2s_multi (med2s-py branch multimed), written by
+* python tests/stata/make_multi_fixtures.py into tests/multimed/ (copied here).
+*
+* Run from the repository root, or set global MED2S_REPO first:
+*     stata-mp -b do tests/test_med2s_multi.do
+*
+* Exits 9 if any check fails. Checks:
+*   P  point estimates, 3 panels (K = 2, K = 3, an exactly collinear pair) x
+*      11 specs x weighted or not, every returned value against Python
+*   B  bootstrap replay: 25 fixed cluster draws per panel (K = 2, 3), med2s on
+*      each resample against Python's draw
+*   K  _med2s_multi with one mediator equals med2s's own single-mediator code
+*   E  refusals: version(levels), minsignal(), repeated mediator, outcome as
+*      mediator
+*------------------------------------------------------------------------------
+clear all
+set more off
+version 16
+display as txt "test_med2s_multi.do r1"
+if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
+capture confirm file `"$MED2S_REPO/med2s.ado"'
+if (_rc) {
+    display as error "test_med2s_multi.do: run from the repository root or set global MED2S_REPO"
+    exit 601
+}
+adopath ++ `"$MED2S_REPO"'
+discard
+global FIX `"$MED2S_REPO/tests/multimed"'
+
+global T_N 0
+global T_FAIL 0
+capture program drop _t
+program define _t
+    gettoken name 0 : 0
+    local ok = `0'
+    global T_N = $T_N + 1
+    if (`ok') display as txt "PASS  `name'"
+    else {
+        display as error "FAIL  `name'"
+        global T_FAIL = $T_FAIL + 1
+    }
+end
+
+* Python spec i (mm_specs.csv) as med2s options
+local spec0  cluster(unit)
+local spec1  cluster(state)
+local spec2  adjust(none) cluster(state)
+local spec3  anticipation(1) adjk(2) cluster(state)
+local spec4  x(xc) cluster(state)
+local spec5  covars(xc) cluster(state)
+local spec6
+local spec7  cluster(cl_str)
+local spec8  x(xc) adjust(none) cluster(state)
+local spec9  sigcrit(off) cluster(state)
+local spec10 adjgap(0) adjk(4) cluster(state)
+
+* post every value med2s returns under the Python name
+capture program drop _postmm
+program define _postmm
+    args pf panel spec w K
+    local tag ("`panel'") (`spec') (`w')
+    foreach s in total N ntreat pl_n sig_lam sig_lam_se sig_lam_t sig_G lowsignal pd ///
+        unid_n antic_n anticipation adjgap adjk sigcrit {
+        post `pf' `tag' ("`s'") (r(`s'))
+    }
+    post `pf' `tag' ("nie") (r(dev_nie))
+    post `pf' `tag' ("nde") (r(dev_nde))
+    post `pf' `tag' ("nie_unadj") (r(dev_nie_unadj))
+    post `pf' `tag' ("nde_unadj") (r(dev_nde_unadj))
+    forvalues k = 1/`K' {
+        post `pf' `tag' ("a`k'") (r(a_`k'))
+        post `pf' `tag' ("b`k'") (r(b_dev_`k'))
+        post `pf' `tag' ("nie_k`k'") (r(dev_nie_`k'))
+        post `pf' `tag' ("b_unadj`k'") (r(b_dev_unadj_`k'))
+        post `pf' `tag' ("b_unadj_se`k'") (r(b_dev_unadj_se_`k'))
+        post `pf' `tag' ("nie_unadj_k`k'") (r(dev_nie_unadj_`k'))
+        foreach s in sig_s sig_se sig_t lowsignal sshare {
+            post `pf' `tag' ("`s'`k'") (r(`s'_`k'))
+        }
+    }
+    capture confirm matrix r(S1)
+    local hm = !_rc
+    tempname S1 S0 c1 c0
+    if (`hm') {
+        matrix `S1' = r(S1)
+        matrix `S0' = r(S0)
+        matrix `c1' = r(c1)
+        matrix `c0' = r(c0)
+    }
+    else {
+        matrix `S1' = J(`K', `K', .)
+        matrix `S0' = J(`K', `K', .)
+        matrix `c1' = J(`K', 1, .)
+        matrix `c0' = J(`K', 1, .)
+    }
+    forvalues j = 1/`K' {
+        post `pf' `tag' ("c1_`j'") (`c1'[`j', 1])
+        post `pf' `tag' ("c0_`j'") (`c0'[`j', 1])
+        forvalues l = `j'/`K' {
+            post `pf' `tag' ("S1_`j'`l'") (`S1'[`j', `l'])
+            post `pf' `tag' ("S0_`j'`l'") (`S0'[`j', `l'])
+        }
+    }
+end
+
+* compare the posted values (file `1') with a reference (file `2') on keys `3'
+capture program drop _cmpmm
+program define _cmpmm, rclass
+    args mine ref keys tol label
+    preserve
+    use `"`mine'"', clear
+    merge 1:1 `keys' name using `"`ref'"', keep(master match using)
+    qui count if _merge != 3
+    local unmatched = r(N)
+    if (`unmatched') {
+        display as error "`label': `unmatched' value(s) on one side only"
+        list `keys' name _merge if _merge != 3 in 1/20, noobs
+    }
+    qui gen double rd = abs(stata - python) / max(1, abs(python))
+    qui gen byte bad = (_merge != 3) | (missing(stata) != missing(python)) | (rd > `tol' & rd < .)
+    qui count if bad
+    local nbad = r(N)
+    qui summarize rd, meanonly
+    display as txt "`label': " r(N) " values, max rel diff " %9.2e r(max) ", " `nbad' " bad"
+    if (`nbad') list `keys' name stata python rd if bad, noobs
+    restore
+    return scalar nbad = `nbad'
+end
+
+*==============================================================================
+* P  point estimates
+*==============================================================================
+tempfile ref mine
+import delimited using `"$FIX/mm_r.csv"', clear asdouble stringcols(1 4) numericcols(5)
+rename value python
+qui save `ref'
+
+tempname pf
+postfile `pf' str8 panel int spec byte weighted str24 name double stata using `mine'
+foreach p in mm2 mm3 mmcol {
+    import delimited using `"$FIX/`p'.csv"', clear asdouble case(preserve)
+    local K = cond("`p'" == "mm3", 3, 2)
+    local meds M1 M2
+    if (`K' == 3) local meds M1 M2 M3
+    local specs 0 1 2 3 4 5 6 7 8 9 10
+    if ("`p'" == "mmcol") local specs 1 2
+    foreach i of local specs {
+        foreach w in 0 1 {
+            local wt ""
+            if (`w') local wt "[pw=wt]"
+            qui med2s `wt', outcome(Y) mediator(`meds') absorb(unit time) treatment(D) ///
+                `spec`i'' quietly
+            _postmm `pf' `p' `i' `w' `K'
+        }
+    }
+}
+postclose `pf'
+
+* the collinear pair: S1 - S0 is singular, so its eigenvalue, its t and the
+* per-mediator values are rounding noise; check only that b is undefined. The
+* unadjusted per-mediator b's are not identified either: areg omits M2 (b 0)
+* where Python's least squares splits the slope (minimum norm). Both give the
+* same joint unadjusted NIE (compared), so the per-mediator ones are left out.
+use `mine', clear
+merge 1:1 panel spec weighted name using `ref', keep(master match using) nogen
+qui drop if panel == "mmcol" & (inlist(name, "sig_lam", "sig_lam_se", "sig_lam_t") | ///
+    regexm(name, "^sig_(s|se|t)[0-9]$") | regexm(name, "^(b_unadj|b_unadj_se|nie_unadj_k)[0-9]$") | ///
+    (spec == 2 & regexm(name, "^(b|nie_k)[0-9]$")))
+preserve
+qui keep if panel == "mmcol" & spec == 1 & inlist(name, "pd", "lowsignal", "b1", "b2", "nie")
+list panel weighted name stata python, noobs
+qui count if name == "pd" & stata != 0
+local c1 = r(N)
+qui count if name == "lowsignal" & stata != 1
+local c2 = r(N)
+qui count if inlist(name, "b1", "b2", "nie") & !missing(stata)
+local c3 = r(N)
+_t "P0 collinear pair: pd = 0, lowsignal = 1, b and NIE missing" (`c1' + `c2' + `c3' == 0)
+restore
+keep panel spec weighted name stata
+tempfile mine2 ref2
+qui save `mine2'
+use `ref', clear
+qui drop if panel == "mmcol" & (inlist(name, "sig_lam", "sig_lam_se", "sig_lam_t") | ///
+    regexm(name, "^sig_(s|se|t)[0-9]$") | regexm(name, "^(b_unadj|b_unadj_se|nie_unadj_k)[0-9]$") | ///
+    (spec == 2 & regexm(name, "^(b|nie_k)[0-9]$")))
+qui save `ref2'
+_cmpmm `mine2' `ref2' "panel spec weighted" 1e-12 "P point estimates"
+_t "P1 every point value equals Python (rel 1e-12)" (r(nbad) == 0)
+
+*==============================================================================
+* B  bootstrap replay from Python's fixed cluster draws
+*==============================================================================
+tempfile bref bmine panel draws
+import delimited using `"$FIX/mm_bs_stats.csv"', clear asdouble stringcols(1 3)
+rename value python
+* Python's draw columns: nie1 = NIE_k; c1_k, S1_jl as above
+qui replace name = "nie_k" + substr(name, 4, .) if regexm(name, "^nie[0-9]$")
+qui keep if inlist(name, "total", "nie", "nde", "lowsignal", "pd") | ///
+    regexm(name, "^(a|b|nie_k|lowsignal)[0-9]$") | regexm(name, "^(c1|c0)_[0-9]$") | ///
+    regexm(name, "^(S1|S0)_[0-9][0-9]$")
+qui save `bref'
+import delimited using `"$FIX/mm_bs_draws.csv"', clear asdouble stringcols(1)
+qui save `draws'
+
+tempname bf
+postfile `bf' str8 panel int rep str24 name double stata using `bmine'
+foreach p in mm2 mm3 {
+    local K = cond("`p'" == "mm3", 3, 2)
+    local meds M1 M2
+    if (`K' == 3) local meds M1 M2 M3
+    import delimited using `"$FIX/`p'.csv"', clear asdouble case(preserve)
+    qui save `panel', replace
+    forvalues r = 1/25 {
+        use `draws' if panel == "`p'" & rep == `r', clear
+        keep k state
+        joinby state using `panel'
+        qui egen long bunit = group(k unit)
+        qui drop unit
+        rename bunit unit
+        rename k bcl
+        qui med2s, outcome(Y) mediator(`meds') absorb(unit time) treatment(D) ///
+            cluster(bcl) quietly
+        post `bf' ("`p'") (`r') ("total") (r(total))
+        post `bf' ("`p'") (`r') ("nie") (r(dev_nie))
+        post `bf' ("`p'") (`r') ("nde") (r(dev_nde))
+        post `bf' ("`p'") (`r') ("lowsignal") (r(lowsignal))
+        post `bf' ("`p'") (`r') ("pd") (r(pd))
+        capture confirm matrix r(S1)
+        local hm = !_rc
+        tempname S1 S0 c1 c0
+        if (`hm') {
+            matrix `S1' = r(S1)
+            matrix `S0' = r(S0)
+            matrix `c1' = r(c1)
+            matrix `c0' = r(c0)
+        }
+        else {
+            matrix `S1' = J(`K', `K', .)
+            matrix `S0' = J(`K', `K', .)
+            matrix `c1' = J(`K', 1, .)
+            matrix `c0' = J(`K', 1, .)
+        }
+        forvalues j = 1/`K' {
+            post `bf' ("`p'") (`r') ("a`j'") (r(a_`j'))
+            post `bf' ("`p'") (`r') ("b`j'") (r(b_dev_`j'))
+            post `bf' ("`p'") (`r') ("nie_k`j'") (r(dev_nie_`j'))
+            post `bf' ("`p'") (`r') ("lowsignal`j'") (r(lowsignal_`j'))
+            post `bf' ("`p'") (`r') ("c1_`j'") (`c1'[`j', 1])
+            post `bf' ("`p'") (`r') ("c0_`j'") (`c0'[`j', 1])
+            forvalues l = `j'/`K' {
+                post `bf' ("`p'") (`r') ("S1_`j'`l'") (`S1'[`j', `l'])
+                post `bf' ("`p'") (`r') ("S0_`j'`l'") (`S0'[`j', `l'])
+            }
+        }
+    }
+}
+postclose `bf'
+_cmpmm `bmine' `bref' "panel rep" 1e-12 "B bootstrap replay"
+_t "B1 every replayed draw equals Python (rel 1e-12)" (r(nbad) == 0)
+
+*==============================================================================
+* K  _med2s_multi with one mediator = med2s's single-mediator code
+*==============================================================================
+import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
+local kbad 0
+foreach i in 0 1 3 4 5 9 {
+    foreach w in 0 1 {
+        local wt ""
+        if (`w') local wt "[pw=wt]"
+        qui med2s `wt', outcome(Y) mediator(M1) absorb(unit time) treatment(D) `spec`i'' quietly
+        foreach s in total dev_nie dev_nde a b_dev sig_t lowsignal sshare pl_n N ntreat {
+            local s1_`s' = r(`s')
+        }
+        qui _med2s_multi `wt', outcome(Y) mediator(M1) absorb(unit time) treatment(D) `spec`i'' quietly
+        local pairs total:total dev_nie:dev_nie dev_nde:dev_nde a:a_1 b_dev:b_dev_1 ///
+            sig_t:sig_lam_t sig_t:sig_t_1 lowsignal:lowsignal sshare:sshare_1 pl_n:pl_n N:N ntreat:ntreat
+        foreach pr of local pairs {
+            gettoken one multi : pr, parse(":")
+            local multi = substr("`multi'", 2, .)
+            local v1 = `s1_`one''
+            local v2 = r(`multi')
+            if (missing(`v1') != missing(`v2') | (!missing(`v1') & abs(`v1' - `v2') > 1e-10 * max(1, abs(`v1')))) {
+                display as error "  spec `i' w `w': `one' `v1' vs `multi' `v2'"
+                local ++kbad
+            }
+        }
+    }
+}
+_t "K1 one mediator: _med2s_multi = med2s (6 specs x 2, rel 1e-10)" (`kbad' == 0)
+
+*==============================================================================
+* E  refusals
+*==============================================================================
+capture med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) version(levels) quietly
+_t "E1 version(levels) refused with two mediators" (_rc == 198)
+capture med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) minsignal(.3) quietly
+_t "E2 minsignal() refused with two mediators" (_rc == 198)
+capture med2s, outcome(Y) mediator(M1 M1) absorb(unit time) treatment(D) quietly
+_t "E3 repeated mediator refused" (_rc == 198)
+capture med2s, outcome(Y) mediator(M1 Y) absorb(unit time) treatment(D) quietly
+_t "E4 outcome as a mediator refused" (_rc == 198)
+
+* the display runs (read in the log)
+med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state)
+
+display as txt _n "test_med2s_multi.do: $T_N checks, $T_FAIL failed"
+if ($T_FAIL > 0) exit 9

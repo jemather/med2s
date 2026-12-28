@@ -29,6 +29,7 @@ f med2s_firststage.ado
 f _med2s_antic.ado
 f _med2s_core.ado
 f _med2s_mata.ado
+f _med2s_multi.ado
 f _med2s_nlev.ado
 f _med2s_parsesig.ado
 f _med2s_pmom.ado
