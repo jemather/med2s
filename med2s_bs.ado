@@ -1,4 +1,9 @@
-*! med2s_bs 1.1.0  2026-12-16  med2s package
+*! med2s_bs 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, branch multimed) mediator() takes a varlist. With two or
+*         more mediators it returns med2s's joint and per-mediator values
+*         (total dev_nie dev_nde lowsignal pd; a_k b_dev_k dev_nie_k
+*         lowsignal_k; the moments c1_k c0_k S1_jl S0_jl, j <= l). One
+*         mediator: unchanged.
 *  1.1.0  (2026-12-16) returns r(rc), med2s's return code in the replicate (0 = ran), so
 *         med2s_ci can tell a failed rep from one whose b-path is undefined.
 *  1.1.0  (2026-12-14) [pweight|aweight] passed through to med2s; each resampled row keeps
@@ -11,7 +16,7 @@
 *  cluster id), and re-run the WHOLE pipeline (both first stages, placebo
 *  first stages, moments). Passes lean by default (nolean turns it off).
 program define med2s_bs, rclass
-    syntax [if] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    syntax [if] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [X(varlist numeric) VERSION(string) UNITvar(varname numeric) ///
          TIMEvar(varname numeric) ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) ///
@@ -25,6 +30,20 @@ program define med2s_bs, rclass
     local leanpass = cond("`nolean'" == "", "lean", "")
     local bsstats total a b_dev b_lev dev_nde dev_nie lev_nde lev_nie ///
         b_dev_unadj dev_nie_unadj sshare lowsignal mom_c1 mom_v1 mom_c0 mom_v0
+    local K : word count `mediator'
+    local mats ""
+    if (`K' > 1) {
+        local bsstats total dev_nie dev_nde lowsignal pd
+        forvalues k = 1/`K' {
+            local bsstats `bsstats' a_`k' b_dev_`k' dev_nie_`k' lowsignal_`k'
+        }
+        forvalues j = 1/`K' {
+            local mats `mats' c1_`j' c0_`j'
+            forvalues l = `j'/`K' {
+                local mats `mats' S1_`j'`l' S0_`j'`l'
+            }
+        }
+    }
 
     marksample touse
     local ok = 0
@@ -46,6 +65,27 @@ program define med2s_bs, rclass
             local ok = 1
             foreach s of local bsstats {
                 local S_`s' = r(`s')
+            }
+            if (`K' > 1) {
+                capture confirm matrix r(S1)
+                local hm = !_rc
+                tempname mS1 mS0 mc1 mc0
+                foreach nm in S1 S0 c1 c0 {
+                    if (`hm') matrix `m`nm'' = r(`nm')
+                    else if ("`nm'" == "S1" | "`nm'" == "S0") matrix `m`nm'' = J(`K', `K', .)
+                    else matrix `m`nm'' = J(`K', 1, .)
+                }
+                forvalues j = 1/`K' {
+                    foreach nm in c1 c0 {
+                        local S_`nm'_`j' = `m`nm''[`j', 1]
+                    }
+                    forvalues l = `j'/`K' {
+                        foreach nm in S1 S0 {
+                            local S_`nm'_`j'`l' = `m`nm''[`j', `l']
+                        }
+                    }
+                }
+                local bsstats `bsstats' `mats'
             }
         }
     restore

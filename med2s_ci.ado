@@ -1,4 +1,7 @@
-*! med2s_ci 1.1.0  2026-12-16  med2s package
+*! med2s_ci 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, branch multimed) mediator() takes a varlist. With one
+*         variable nothing changes; with two or more, med2s_ci hands the call
+*         to _med2s_multi_ci.
 *  1.1.0  (2026-12-16) Own replication loop instead of simulate: identical draws (same
 *         seed, same order), but simulate printed "x" / "Error occurred" for
 *         every rep with any missing statistic, including the expected reps
@@ -27,7 +30,8 @@
 *        version(dev|levels|both) reps(1000) seed() level(95) dots(10)
 *        saving(file[, replace]) nolean]
 program define med2s_ci, rclass
-    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varname numeric) ///
+    local cmdline `"`0'"'
+    syntax [if] [in] [pweight aweight], OUTcome(varname numeric) MEDiator(varlist numeric) ///
         ABSorb(varlist numeric) TREATment(varname) CLUSTER(varname) ///
         [X(varlist numeric) VERSION(string) BPATH(string) UNITvar(varname numeric) ///
          TIMEvar(varname numeric) ADJUST(string) ADJGAP(integer 1) ADJK(integer 3) ///
@@ -35,6 +39,11 @@ program define med2s_ci, rclass
          REPS(integer 1000) SEED(integer 0) LEVel(real 95) DOTS(integer 10) ///
          SAVing(string asis) NOLEAN ANTicipation(integer 0) KEEPSINGletons]
 
+    if (`: word count `mediator'' > 1) {
+        _med2s_multi_ci `cmdline'
+        return add
+        exit
+    }
     * keep the weight: the syntax call that parses saving() resets them
     local weight_ `"`weight'"'
     local exp_ `"`exp'"'

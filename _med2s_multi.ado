@@ -1,4 +1,6 @@
 *! _med2s_multi 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28) at most 9 mediators (the draws' moment names S1_jl need
+*         one digit per index).
 *  1.1.0  (2026-12-28) the unadjusted joint b-path is missing (every mediator) when
 *         areg omits a mediator or an x() variable: the slopes are not
 *         identified (Ted, 2026-12-28; Python likewise).
@@ -48,6 +50,10 @@ program define _med2s_multi, rclass sortpreserve
     local K : word count `mediator'
     local udup : list uniq mediator
     local nudup : word count `udup'
+    if (`K' > 9) {
+        display as error "mediator(): at most 9 mediators"
+        exit 198
+    }
     if (`nudup' < `K' | `: list outcome in mediator') {
         display as error "mediator(): the variables must be distinct and must not include the outcome"
         exit 198

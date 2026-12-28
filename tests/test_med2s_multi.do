@@ -1,6 +1,6 @@
 *------------------------------------------------------------------------------
 * test_med2s_multi.do  --  med2s with several mediators, r2 (2026-12-28, branch
-* multimed). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
+* multimed). r3: med2s_ci (C). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
 * Python prototype med2s_multi (med2s-py branch multimed), written by
 * python tests/stata/make_multi_fixtures.py into tests/multimed/ (copied here).
 *
@@ -13,13 +13,16 @@
 *   B  bootstrap replay: 25 fixed cluster draws per panel (K = 2, 3), med2s on
 *      each resample against Python's draw
 *   K  _med2s_multi with one mediator equals med2s's own single-mediator code
+*   C  med2s_ci with two or more mediators: point values = med2s; each saved
+*      draw = med2s on the same bsample draw, rebuilt by hand; percentile CIs
+*      and the undefined count from the saved draws; weights passed through
 *   E  refusals: version(levels), minsignal(), repeated mediator, outcome as
-*      mediator
+*      mediator, more than 9 mediators
 *------------------------------------------------------------------------------
 clear all
 set more off
 version 16
-display as txt "test_med2s_multi.do r2"
+display as txt "test_med2s_multi.do r3"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -289,6 +292,106 @@ foreach i in 0 1 3 4 5 9 {
 }
 _t "K1 one mediator: _med2s_multi = med2s (6 specs x 2, rel 1e-10)" (`kbad' == 0)
 
+
+*==============================================================================
+* C  med2s_ci with several mediators
+*==============================================================================
+import delimited using `"$FIX/mm3.csv"', clear asdouble case(preserve)
+tempfile cdraws
+qui med2s, outcome(Y) mediator(M1 M2 M3) absorb(unit time) treatment(D) cluster(state) quietly
+local pt_total = r(dev_nde) + r(dev_nie)
+foreach s in total dev_nie dev_nde a_1 b_dev_2 dev_nie_3 lowsignal pd sig_lam_t {
+    local pt_`s' = r(`s')
+}
+med2s_ci, outcome(Y) mediator(M1 M2 M3) absorb(unit time) treatment(D) cluster(state) ///
+    reps(20) seed(731) dots(0) saving(`cdraws')
+local cbad 0
+foreach s in total dev_nie dev_nde a_1 b_dev_2 dev_nie_3 lowsignal pd sig_lam_t {
+    if (reldif(r(`s'), `pt_`s'') > 1e-12) local ++cbad
+}
+_t "C1 med2s_ci point values = med2s" (`cbad' == 0)
+local ci_lo_b2 = r(b_dev_2_lo)
+local ci_hi_nie = r(dev_nie_hi)
+local ci_nund = r(nundef)
+local ci_nv_b1 = r(b_dev_1_nv)
+local ci_bse_a3 = r(a_3_bse)
+
+* rebuild each rep by hand: same seed, same data order, bsample by state,
+* each drawn copy of a unit its own unit id and cluster id
+tempname hf
+tempfile hand
+postfile `hf' int rep str12 name double hand using `hand'
+set seed 731
+forvalues r = 1/20 {
+    preserve
+        tempvar bsid nu
+        bsample, cluster(state) idcluster(`bsid')
+        qui egen long `nu' = group(`bsid' unit)
+        qui drop unit
+        qui rename `nu' unit
+        qui drop state
+        qui gen long state = `bsid'
+        qui med2s, outcome(Y) mediator(M1 M2 M3) absorb(unit time) treatment(D) ///
+            cluster(state) lean quietly
+        foreach s in total dev_nie dev_nde lowsignal pd a_1 a_2 a_3 b_dev_1 b_dev_2 b_dev_3 ///
+            dev_nie_1 dev_nie_2 dev_nie_3 lowsignal_1 lowsignal_2 lowsignal_3 {
+            post `hf' (`r') ("`s'") (r(`s'))
+        }
+        capture confirm matrix r(S1)
+        tempname hS1 hc0
+        if (!_rc) {
+            matrix `hS1' = r(S1)
+            matrix `hc0' = r(c0)
+            post `hf' (`r') ("S1_23") (`hS1'[2, 3])
+            post `hf' (`r') ("c0_3") (`hc0'[3, 1])
+        }
+    restore
+}
+postclose `hf'
+use `cdraws', clear
+_t "C2a saved draws: 20 reps, none failed" (_N == 20 & rc[1] == 0 & rc[20] == 0)
+keep rep total dev_nie dev_nde lowsignal pd a_* b_dev_* dev_nie_* lowsignal_* S1_23 c0_3
+order rep total
+foreach v of varlist total-c0_3 {
+    if ("`v'" != "rep") rename `v' v_`v'
+}
+qui reshape long v_, i(rep) j(name) string
+qui rename v_ saved
+merge 1:1 rep name using `hand', keep(master match using)
+qui count if _merge != 3
+local unm = r(N)
+qui count if missing(saved) != missing(hand) | (reldif(saved, hand) > 1e-12 & !missing(saved))
+local nb = r(N)
+display as txt "C2: " _N " values, " `unm' " unmatched, " `nb' " differ"
+_t "C2 every saved draw = med2s on the same draw, rebuilt by hand" (`unm' == 0 & `nb' == 0)
+
+use `cdraws', clear
+_pctile b_dev_2, p(2.5 97.5)
+local p1 = r(r1)
+_pctile dev_nie, p(2.5 97.5)
+local p2 = r(r2)
+qui count if rc == 0 & pd != 1
+local nu = r(N)
+qui count if !missing(b_dev_1)
+local nvb = r(N)
+qui summarize a_3
+local sda = r(sd)
+_t "C3 CIs, SE, valid and undefined counts from the saved draws" ///
+    (reldif(`p1', `ci_lo_b2') < 1e-12 & reldif(`p2', `ci_hi_nie') < 1e-12 & ///
+     `nu' == `ci_nund' & `nvb' == `ci_nv_b1' & reldif(`sda', `ci_bse_a3') < 1e-12)
+_t "C4 the draws file carries K, the mediators and the moments" ///
+    ("`: char _dta[med2s_K]'" == "3" & "`: char _dta[med2s_mediator]'" == "M1 M2 M3" & ///
+     !missing(S0_33[1]) & !missing(pe_c1_2[1]))
+
+import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
+qui med2s [pw=wt], outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) quietly
+local wn = r(dev_nie)
+local wb = r(b_dev_2)
+qui med2s_ci [pw=wt], outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) ///
+    reps(5) seed(3) dots(0)
+_t "C5 weights: med2s_ci point = weighted med2s; reps ran" ///
+    (reldif(r(dev_nie), `wn') < 1e-12 & reldif(r(b_dev_2), `wb') < 1e-12 & r(nfail) == 0 & r(nvalid) == 5)
+
 *==============================================================================
 * E  refusals
 *==============================================================================
@@ -301,8 +404,15 @@ _t "E3 repeated mediator refused" (_rc == 198)
 capture med2s, outcome(Y) mediator(M1 Y) absorb(unit time) treatment(D) quietly
 _t "E4 outcome as a mediator refused" (_rc == 198)
 
-* the display runs (read in the log)
+forvalues j = 3/10 {
+    qui gen double Z`j' = rnormal()
+}
+capture med2s, outcome(Y) mediator(M1 M2 Z3 Z4 Z5 Z6 Z7 Z8 Z9 Z10) absorb(unit time) treatment(D) quietly
+_t "E5 more than 9 mediators refused" (_rc == 198)
+
+* the displays run (read in the log)
 med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state)
+med2s_ci, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) reps(10) seed(5)
 
 display as txt _n "test_med2s_multi.do: $T_N checks, $T_FAIL failed"
 if ($T_FAIL > 0) exit 9
