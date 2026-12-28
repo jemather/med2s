@@ -1,6 +1,6 @@
 *------------------------------------------------------------------------------
 * test_med2s_multi.do  --  med2s with several mediators, r2 (2026-12-28, branch
-* multimed). r5: med2s_sens, med2s_report (S). r4: med2s_diag (D). r3: med2s_ci (C). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
+* multimed). r6: review fixes (R). r5: med2s_sens, med2s_report (S). r4: med2s_diag (D). r3: med2s_ci (C). r2: the collinear pair's unadjusted b's are compared (missing). Compares Stata's med2s, mediator(M1 M2 [M3]) to the values of the
 * Python prototype med2s_multi (med2s-py branch multimed), written by
 * python tests/stata/make_multi_fixtures.py into tests/multimed/ (copied here).
 *
@@ -24,13 +24,16 @@
 *      draws (mm3, 25 reps; mm2 weighted, 40 reps), the sensitivity table, the
 *      joint and per-mediator breakdown shares and the report table against
 *      Python's values on the same draws (replayed); pi() refused
+*   R  review fixes: an x() variable constant within unit is omitted (b's not
+*      missing; equal to Python and to the run without it); lean skips the
+*      unadjusted b; a report file that will not open fails as before
 *   E  refusals: version(levels), minsignal(), repeated mediator, outcome as
 *      mediator, more than 9 mediators
 *------------------------------------------------------------------------------
 clear all
 set more off
 version 16
-display as txt "test_med2s_multi.do r5"
+display as txt "test_med2s_multi.do r6"
 if (`"$MED2S_REPO"' == "") global MED2S_REPO `"`c(pwd)'"'
 capture confirm file `"$MED2S_REPO/med2s.ado"'
 if (_rc) {
@@ -579,6 +582,39 @@ tempfile one
 qui med2s_ci, outcome(Y) mediator(M1) absorb(unit time) treatment(D) cluster(state) reps(5) seed(1) dots(0) saving(`one')
 capture med2s_report `drw_mm' `one'
 _t "S5 report: pi() refused; one- and several-mediator files not mixed" (`r1' == 198 & _rc == 198)
+
+*==============================================================================
+* R  review fixes (2026-12-28)
+*==============================================================================
+import delimited using `"$FIX/mm2.csv"', clear asdouble case(preserve)
+bysort unit (time): gen double xti = xc[1]
+qui med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) x(xti) adjust(none) quietly
+local ok = (r(b_dev_unadj_1) < . & r(b_dev_unadj_2) < . & r(dev_nie) < .)
+local ok = `ok' & reldif(r(b_dev_unadj_1), .498039650011779689) < 1e-12
+local ok = `ok' & reldif(r(b_dev_unadj_se_1), .0344428406151829972) < 1e-12 & reldif(r(b_dev_unadj_se_2), .0397479012084318018) < 1e-12
+local x1 = r(b_dev_unadj_1)
+local x2 = r(b_dev_unadj_se_2)
+qui med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) adjust(none) quietly
+local ok = `ok' & reldif(`x1', r(b_dev_unadj_1)) < 1e-12 & reldif(`x2', r(b_dev_unadj_se_2)) < 1e-12
+_t "R1 x() constant within unit: omitted, b's not missing; = no x() and = Python (rel 1e-12)" (`ok')
+
+qui med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) quietly
+local n1 = r(dev_nie)
+local l1 = r(sig_lam_t)
+qui med2s, outcome(Y) mediator(M1 M2) absorb(unit time) treatment(D) cluster(state) lean quietly
+_t "R2 lean, adjust(placebo): unadjusted b skipped, adjusted values unchanged" ///
+    (r(b_dev_unadj_1) >= . & r(dev_nie) == `n1' & r(sig_lam_t) == `l1')
+
+tempfile one2
+qui med2s_ci, outcome(Y) mediator(M1) absorb(unit time) treatment(D) cluster(state) reps(5) seed(1) dots(0) saving(`one2')
+capture med2s_report `one2' "$FIX/no_such_file.dta"
+_t "R3 report: a file that will not open fails as with one mediator (r(601))" (_rc == 601)
+
+* displays (read in the log): sigcrit(off), long mediator names
+rename (M1 M2) (a_rather_long_mediator_name another_long_mediator_name)
+gen double third_mediator_long = a_rather_long_mediator_name + rnormal()
+med2s, outcome(Y) mediator(a_rather_long_mediator_name another_long_mediator_name third_mediator_long) absorb(unit time) treatment(D) cluster(state) sigcrit(off)
+med2s_ci, outcome(Y) mediator(a_rather_long_mediator_name another_long_mediator_name third_mediator_long) absorb(unit time) treatment(D) cluster(state) reps(10) seed(5) sigcrit(off)
 
 *==============================================================================
 * E  refusals

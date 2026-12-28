@@ -1,5 +1,6 @@
 {smcl}
-{* *! version 1.1.0  28dec2026 r3}{...}
+{* *! version 1.1.0  28dec2026 r4}{...}
+{* 28dec2026 r4 (branch multimed, review): the unadjusted b's are missing only for collinear mediators, not for an omitted x().}{...}
 {* 28dec2026 r3 (branch multimed): mediator() takes a varlist; new section Several mediators. Single-mediator text unchanged.}{...}
 {* 27dec2026 r2: Validation: the coverage claim names the NIE, NDE and b intervals (what M1 measured) and adds the total's measured coverage at 25 and 50 units. Help text only.}{...}
 {* 27dec2026: Singletons: placebo-refit cohort count corrected to adjk()+1 (was adjgap()+adjk()+1; the gap rows stay in the refit). Help text only.}{...}
@@ -671,7 +672,9 @@ appended: {cmd:r(a_}{it:k}{cmd:)} {cmd:r(b_dev_}{it:k}{cmd:)}
 {cmd:r(sshare_}{it:k}{cmd:)} and the like. The single-mediator names
 {cmd:r(a)}, {cmd:r(b_dev)}, {cmd:r(sig_t)}, {cmd:r(sig_d)} and the moments
 {cmd:r(mom_*)} are not returned. The unadjusted b's are missing when the
-treated-row design is rank-deficient (for example an exactly collinear pair).
+mediators are collinear among the treated rows (for example an exactly
+collinear pair); an {cmd:x()} variable that {cmd:areg} omits (for example one
+constant within unit) is left out, as with one mediator.
 {cmd:med2s_ci} stores {it:s}, {it:s}{cmd:_bse}, {it:s}{cmd:_lo}, {it:s}{cmd:_hi}
 and {it:s}{cmd:_nv} for {it:s} in {cmd:total dev_nie dev_nde a_}{it:k}
 {cmd:b_dev_}{it:k} {cmd:dev_nie_}{it:k}. {cmd:med2s_diag} returns {it:Y}'s and

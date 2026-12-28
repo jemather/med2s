@@ -1,4 +1,6 @@
 *! _med2s_multi_ci 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, review) Mediators: header abbreviated to fit; with
+*         sigcrit(off) the notes no longer print "t < .".
 *  1.1.0  (2026-12-28, branch multimed) new. med2s_ci with two or more
 *         mediators, called by med2s_ci when mediator() names more than one
 *         variable (with one, med2s_ci runs its own code, unchanged). Ported
@@ -191,7 +193,7 @@ program define _med2s_multi_ci, rclass
         *-> display
         display as txt _n "Mediation, cluster bootstrap, `K' mediators" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
         display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
-        display as txt "Mediators: " as res "`mediator'" as txt _col(49) "Replications" _col(67) "= " as res %10.0fc `reps'
+        display as txt "Mediators: " as res cond(strlen("`mediator'") > 36, substr("`mediator'", 1, 33) + "...", "`mediator'") as txt _col(49) "Replications" _col(67) "= " as res %10.0fc `reps'
         if ("`weight'" != "") display as txt "Treatment: " as res abbrev("`treatment'", 32) as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
         else display as txt "Treatment: " as res abbrev("`treatment'", 32)
         display as txt "{hline 13}{c TT}{hline 64}"
@@ -216,13 +218,15 @@ program define _med2s_multi_ci, rclass
             display as txt "Joint placebo-adjusted b (gap `adjgap', k `adjk'). Joint t = " ///
                 as res strtrim(string(`pe_sig_lam_t', "%4.2f")) as txt "."
             if (`pe_pd' != 1) display as error "b-path undefined at the point estimate: NIE and NDE are not identified."
-            else if (`pe_lowsignal' == 1) display as error "Joint NIE not identified at the point estimate (joint t < `sigc')."
+            else if (`pe_lowsignal' == 1 & `sigc' < .) display as error "Joint NIE not identified at the point estimate (joint t < `sigc')."
+            else if (`pe_lowsignal' == 1) display as error "Joint NIE not identified at the point estimate (a signal share is undefined)."
             else {
                 local lowk ""
                 forvalues k = 1/`K' {
                     if (`pe_lowsignal_`k'') local lowk `lowk' `: word `k' of `mediator''
                 }
-                if ("`lowk'" != "") display as error "Not identified separately (t < `sigc'):`lowk'. The joint NIE is."
+                if ("`lowk'" != "" & `sigc' < .) display as error "Not identified separately (t < `sigc'):`lowk'. The joint NIE is."
+                if ("`lowk'" != "" & `sigc' >= .) display as error "Not identified separately (signal share undefined):`lowk'. The joint NIE is."
             }
             if (`nund' > 0) {
                 display as txt "b and NIE undefined (S1 - S0 not positive definite) in " as res `nund' as txt " of " as res `reps' ///

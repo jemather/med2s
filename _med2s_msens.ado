@@ -1,4 +1,8 @@
 *! _med2s_msens 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, review) per-mediator breakdown: the whole .01 grid is
+*         scanned and nonmonotone computed (it was always 0: now 1
+*         when the CI excludes 0 again on the point estimate's side); the point-
+*         estimate check uses the estimator's rule with its 1e-10 floor.
 *  1.1.0  (2026-12-28) header: the title no longer runs into "Replications" (the
 *         Mediators line lists them).
 *  1.1.0  (2026-12-28, branch multimed) new. med2s_sens with two or more
@@ -19,7 +23,9 @@
 *  (bisection on [0, 1]); per mediator k: the smallest share_k (others 0) at
 *  which NIE_k's CI contains 0. With correlated mediators b_k can cross 0 and
 *  come back, so that search scans [0, 1] in steps of .01 and bisects the
-*  first bracket.
+*  first bracket (a range narrower than .01 can be missed); nonmonotone = 1
+*  when the CI excludes 0 again, on the point estimate's side, at a scanned
+*  share above it (on the other side: the estimate crossed 0, not flagged).
 *  r(): matrix sens (share nie nie_lo nie_hi nde nde_lo nde_hi nvalid ci_has0,
 *  then per k: b_k nie_k nie_k_lo nie_k_hi ci_has0_k), matrix breakdown (one
 *  row joint, one per mediator: share nonmonotone), breakdown_share,
@@ -80,8 +86,13 @@ program define _med2s_msens, rclass
         }
     }
     local tpe = pe_total[1]
-    mata: st_local("pdpe", strofreal(!hasmissing(st_matrix("`dV'")) & ///
-        min(symeigenvalues((st_matrix("`dV'") + st_matrix("`dV'")') / 2)) > 0))
+    *   the estimator's positive-definite rule, with its 1e-10 floor
+    mata: st_local("pdpe", strofreal(!hasmissing(st_matrix("`dV'"))))
+    if (`pdpe') {
+        mata: st_local("lmin", strofreal(min(symeigenvalues((st_matrix("`dV'") + st_matrix("`dV'")') / 2)), "%21x"))
+        mata: st_local("lmax", strofreal(max(symeigenvalues((st_matrix("`dV'") + st_matrix("`dV'")') / 2)), "%21x"))
+        local pdpe = (`lmin' > 0 & `lmin' > 1e-10 * max(`lmax', 0))
+    }
     if (!`pdpe') {
         display as error "med2s_sens: the point-estimate b is undefined (S1 - S0 not positive definite)"
         exit 459
@@ -201,47 +212,59 @@ program define _med2s_msens, rclass
         if (`nonmono' & c(noisily)) display as error "Warning: CI inclusion of 0 is not monotone in share; breakdown not unique."
 
         *-> per mediator: share_k alone, scan [0, 1] by .01, bisect the first bracket
+        *   The whole grid is scanned: nonmonotone = 1 when, above the first
+        *   bracket, the CI excludes 0 again on the point estimate's side
+        *   (excluding it on the other side is the estimate crossing 0, which
+        *   is expected past the breakdown). Missing values matter only before
+        *   the first bracket (as med2s-py r3).
         forvalues j = 1/`K' {
             local bd = .
-            local note "CI excludes 0 for every share in [0, 1]"
-            local prev = .
+            local nmk = 0
+            local first = .
+            local undef = 0
+            local sign0 = sign(`ape'[`j', 1] * `bpe'[`j', 1])
             forvalues g = 0/100 {
                 local s = `g'/100
                 _med2s_msens_kap, k(`K') dc(`dc') s(`s') j(`j') kap(`kap')
                 _med2s_msens_at, k(`K') kap(`kap') outv(`outv') lo(`lo') hi(`hi')
                 local v = r(inc0_`j')
-                if (`v' >= .) {
-                    local note "undefined (too few valid draws)"
-                    continue, break
+                if (`first' >= .) {
+                    if (`v' >= .) local undef = 1
+                    else if (`v' == 1) local first = `g'
                 }
-                if (`v' == 1) {
-                    if (`prev' >= .) {
-                        local bd = 0
-                        local note "the unadjusted-for-confounding CI already includes 0"
-                    }
-                    else {
-                        local a0 = `prev'
-                        local a1 = `s'
-                        while (`a1' - `a0' > `tolerance') {
-                            local m = (`a0' + `a1')/2
-                            _med2s_msens_kap, k(`K') dc(`dc') s(`m') j(`j') kap(`kap')
-                            _med2s_msens_at, k(`K') kap(`kap') outv(`outv') lo(`lo') hi(`hi')
-                            if (r(inc0_`j') == 1) local a1 = `m'
-                            else                  local a0 = `m'
-                        }
-                        local bd = `a1'
-                        local note ""
-                    }
-                    continue, break
+                else if (`v' == 0 & `sign0' != 0) {
+                    if ((`sign0' > 0 & r(lo_`j') > 0) | (`sign0' < 0 & r(hi_`j') < 0)) local nmk = 1
                 }
-                local prev = `s'
+            }
+            if (`undef') {
+                local note "undefined (too few valid draws)"
+                local nmk = 0
+            }
+            else if (`first' >= .) local note "CI excludes 0 for every share in [0, 1]"
+            else if (`first' == 0) {
+                local bd = 0
+                local note "the unadjusted-for-confounding CI already includes 0"
+            }
+            else {
+                local a0 = (`first' - 1)/100
+                local a1 = `first'/100
+                while (`a1' - `a0' > `tolerance') {
+                    local m = (`a0' + `a1')/2
+                    _med2s_msens_kap, k(`K') dc(`dc') s(`m') j(`j') kap(`kap')
+                    _med2s_msens_at, k(`K') kap(`kap') outv(`outv') lo(`lo') hi(`hi')
+                    if (r(inc0_`j') == 1) local a1 = `m'
+                    else                  local a0 = `m'
+                }
+                local bd = `a1'
+                local note ""
             }
             local breakdown_share_`j' = `bd'
-            matrix `BD' = `BD' \ (`bd', 0)
+            matrix `BD' = `BD' \ (`bd', `nmk')
             local m : word `j' of `fmed'
             display as txt "Breakdown share, NIE of " abbrev("`m'", 20) " (its share; others 0): " as res %6.4f `bd' _c
             if ("`note'" != "") display as txt " (`note')"
             else display ""
+            if (`nmk' & c(noisily)) display as error "Warning: NIE CI of " abbrev("`m'", 12) " excludes 0 again on its side; breakdown not unique."
         }
         local rn joint
         forvalues j = 1/`K' {

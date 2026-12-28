@@ -1,5 +1,7 @@
 *! med2s_diag 1.1.0  2026-12-28  med2s package
 *
+* 1.1.0  (2026-12-28, review) several mediators: the Mediators: header is
+*        abbreviated so it does not run into "Units".
 * 1.1.0  (2026-12-28, branch multimed) mediator() takes a varlist. With one
 *        variable nothing changes; with two or more, med2s_diag hands the
 *        call to _med2s_diag_multi (below; uses this file's helpers).
@@ -980,7 +982,7 @@ program define _med2s_diag_multi, rclass
     local nun = r(n)
     display as txt _n "med2s diagnostics, `KM' mediators" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nobs'
     display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
-    display as txt "Mediators: " as res "`mediator'" as txt _col(49) "Units" _col(67) "= " as res %10.0fc `nun'
+    display as txt "Mediators: " as res cond(strlen("`mediator'") > 36, substr("`mediator'", 1, 33) + "...", "`mediator'") as txt _col(49) "Units" _col(67) "= " as res %10.0fc `nun'
     if ("`weight'" != "") display as txt "Treatment: " as res abbrev("`treatment'", 32) as txt _col(49) "Weights" _col(67) "= " as res %10s "`weight'"
     else display as txt "Treatment: " as res abbrev("`treatment'", 32)
 

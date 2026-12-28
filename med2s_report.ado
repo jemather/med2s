@@ -1,4 +1,6 @@
 *! med2s_report 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, review) the several-mediator check reads one row per
+*         file, and a file that will not open fails as before (one mediator).
 *  1.1.0  (2026-12-28, branch multimed) several-mediator table 78 columns wide (was 79).
 *  1.1.0  (2026-12-28, branch multimed) draws files from med2s_ci with two or
 *         more mediators (_dta[med2s_K] > 1) get the several-mediator table
@@ -61,8 +63,11 @@ program define med2s_report, rclass
     local nmulti = 0
     preserve
     forvalues i = 1/`nf' {
-        qui use `"`file`i''"', clear
-        local Kf : char _dta[med2s_K]
+        *   one row is enough for the chars; a file that will not open is
+        *   left to the one-mediator code below, so its error is unchanged
+        local Kf ""
+        capture qui use in 1 using `"`file`i''"', clear
+        if (!_rc) local Kf : char _dta[med2s_K]
         if ("`Kf'" != "" & "`Kf'" != "1") local ++nmulti
     }
     restore

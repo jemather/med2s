@@ -1,4 +1,10 @@
 *! _med2s_multi 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, review) only an omitted mediator makes the unadjusted
+*         b-path missing; an x() variable that areg omits (e.g. constant within
+*         unit, so absorbed) is left out, as with one mediator (it made every b
+*         missing). With lean and adjust(placebo) (bootstrap reps, which never
+*         return the unadjusted values) the areg is skipped. Mediators: header
+*         abbreviated to fit; sigcrit(off) note no longer prints "t < .".
 *  1.1.0  (2026-12-28) at most 9 mediators (the draws' moment names S1_jl need
 *         one digit per index).
 *  1.1.0  (2026-12-28) the unadjusted joint b-path is missing (every mediator) when
@@ -191,30 +197,27 @@ program define _med2s_multi, rclass sortpreserve
     if ("`cluster'" != "") local vce vce(cluster `cluster')
     *   A rank-deficient design (e.g. M2 = 2 M1 + c) does not identify the
     *   per-mediator slopes: areg would omit a mediator and report 0. Then
-    *   every b_dev_unadj_k is missing, and so is what is built on it.
-    qui areg `uY' `uM' `x' if `tr' `wt', absorb(`unitvar') `vce'
-    tempname om
-    _ms_omit_info e(b)
-    matrix `om' = r(omit)
+    *   every b_dev_unadj_k is missing, and so is what is built on it. An
+    *   omitted x() variable does not matter (areg leaves it out, as med2s).
+    *   Bootstrap reps (lean) with adjust(placebo) never use these: skipped.
+    local doareg = !("`lean'" != "" & "`adjust'" == "placebo")
     local nomit = 0
-    forvalues k = 1/`K' {
-        local nomit = `nomit' + `om'[1, `k']
-    }
-    if ("`x'" != "") {
-        local nb = colsof(`om')
-        local cns : colnames e(b)
-        forvalues j = `=`K'+1'/`nb' {
-            local cn : word `j' of `cns'
-            if ("`cn'" != "_cons") local nomit = `nomit' + `om'[1, `j']
+    if (`doareg') {
+        qui areg `uY' `uM' `x' if `tr' `wt', absorb(`unitvar') `vce'
+        tempname om
+        _ms_omit_info e(b)
+        matrix `om' = r(omit)
+        forvalues k = 1/`K' {
+            local nomit = `nomit' + `om'[1, `k']
         }
     }
     forvalues k = 1/`K' {
-        local R_b_dev_unadj_`k' = _b[`u`k'']
-        local R_b_dev_unadj_se_`k' = _se[`u`k'']
-        if ("`lean'" != "") local R_b_dev_unadj_se_`k' = .
-        if (`nomit' > 0) {
-            local R_b_dev_unadj_`k' = .
-            local R_b_dev_unadj_se_`k' = .
+        local R_b_dev_unadj_`k' = .
+        local R_b_dev_unadj_se_`k' = .
+        if (`doareg' & `nomit' == 0) {
+            local R_b_dev_unadj_`k' = _b[`u`k'']
+            local R_b_dev_unadj_se_`k' = _se[`u`k'']
+            if ("`lean'" != "") local R_b_dev_unadj_se_`k' = .
         }
         local R_b_dev_`k' = `R_b_dev_unadj_`k''
     }
@@ -331,7 +334,7 @@ program define _med2s_multi, rclass sortpreserve
         }
         display as txt _n "Mediation, two-stage DiD, `K' mediators" _col(49) "Number of obs" _col(67) "= " as res %10.0fc `Nest'
         display as txt "Outcome:   " as res abbrev("`outcome'", 32) as txt _col(49) "Treated rows" _col(67) "= " as res %10.0fc `ntreat'
-        display as txt "Mediators: " as res "`mediator'"
+        display as txt "Mediators: " as res cond(strlen("`mediator'") > 36, substr("`mediator'", 1, 33) + "...", "`mediator'")
         display as txt "Treatment: " as res abbrev("`treatment'", 32) _c
         if (`ncl' < .) display as txt _col(49) "Clusters" _col(67) "= " as res %10.0fc `ncl'
         else display ""
@@ -368,7 +371,8 @@ program define _med2s_multi, rclass sortpreserve
                 forvalues k = 1/`K' {
                     if (`R_lowsignal_`k'') local lowk `lowk' `: word `k' of `mediator''
                 }
-                if ("`lowk'" != "") display as error "Not identified separately (t < `sigc'):`lowk'. The joint NIE is."
+                if ("`lowk'" != "" & `sigc' < .) display as error "Not identified separately (t < `sigc'):`lowk'. The joint NIE is."
+                if ("`lowk'" != "" & `sigc' >= .) display as error "Not identified separately (signal share undefined):`lowk'. The joint NIE is."
                 if (`R_sig_G' < 100 & `sigc' < .) display as txt "Fewer than 100 clusters: the t flags are liberal."
             }
             if (`R_pl_sing_n' < . & `R_pl_sing_n' > 0) {
