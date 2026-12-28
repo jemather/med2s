@@ -1,4 +1,6 @@
 *! _med2s_msens 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28) header: the title no longer runs into "Replications" (the
+*         Mediators line lists them).
 *  1.1.0  (2026-12-28, branch multimed) new. med2s_sens with two or more
 *         mediators, on the draws in memory (med2s_ci ..., saving() with
 *         several mediators); used by med2s_sens and med2s_report. Ported from
@@ -103,7 +105,7 @@ program define _med2s_msens, rclass
     }
 
     local fwt : char _dta[med2s_wtype]
-    display as txt _n "Sensitivity to treatment-induced confounding, `K' mediators" _col(49) "Replications" _col(67) "= " as res %10.0fc real("`freps'")
+    display as txt _n "Sensitivity to treatment-induced confounding" _col(49) "Replications" _col(67) "= " as res %10.0fc real("`freps'")
     display as txt "Mediators: " as res "`fmed'" _c
     if ("`fwt'" != "") display as txt _col(49) "Weights" _col(67) "= " as res %10s "`fwt'"
     else display ""

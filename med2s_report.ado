@@ -1,4 +1,5 @@
 *! med2s_report 1.1.0  2026-12-28  med2s package
+*  1.1.0  (2026-12-28, branch multimed) several-mediator table 78 columns wide (was 79).
 *  1.1.0  (2026-12-28, branch multimed) draws files from med2s_ci with two or
 *         more mediators (_dta[med2s_K] > 1) get the several-mediator table
 *         (_med2s_mreport, below): a joint row and a row per mediator per
@@ -352,10 +353,10 @@ program define _med2s_mreport, rclass
     matrix rownames `T' = `rn'
 
     *-> display: estimate row, then CI row
-    display as txt _n "Mediation results, several mediators (`lev1'% percentile CIs; breakdown share at pi = 0)"
-    display as txt "{hline 17}{c TT}{hline 60}"
-    display as txt %-16s "Model/mediator" " {c |}" %15s "Total" %15s "NIE" %15s "NDE" %6s "t" %10s "Breakdown"
-    display as txt "{hline 17}{c +}{hline 60}"
+    display as txt _n "Mediation results, several mediators (`lev1'% percentile CIs; breakdown at pi = 0)"
+    display as txt "{hline 16}{c TT}{hline 61}"
+    display as txt %-15s "Model/mediator" " {c |}" %15s "Total" %15s "NIE" %15s "NDE" %6s "t" %10s "Breakdown"
+    display as txt "{hline 16}{c +}{hline 61}"
     local r = 0
     local anyw = 0
     forvalues i = 1/`nf' {
@@ -396,18 +397,18 @@ program define _med2s_mreport, rclass
             if (`j' == 0) {
                 local star = cond("`wt`i''" != "", "*", "")
                 if ("`star'" != "") local anyw = 1
-                local nm = abbrev(`"`lab`i''"', 15) + "`star'"
-                if (`i' > 1) display as txt "{hline 17}{c +}{hline 60}"
+                local nm = abbrev(`"`lab`i''"', 14) + "`star'"
+                if (`i' > 1) display as txt "{hline 16}{c +}{hline 61}"
             }
-            else local nm = "  " + abbrev("`mk'", 13)
-            display as txt %-16s `"`nm'"' " {c |}" as res %15s "`e1'" %15s "`e2'" %15s "`e3'" %6s "`tds'" %10s "`bds'"
-            display as txt %16s "" " {c |}" as res %15s "`c1'" %15s "`c2'" %15s "`c3'"
+            else local nm = "  " + abbrev("`mk'", 12)
+            display as txt %-15s `"`nm'"' " {c |}" as res %15s "`e1'" %15s "`e2'" %15s "`e3'" %6s "`tds'" %10s "`bds'"
+            display as txt %15s "" " {c |}" as res %15s "`c1'" %15s "`c2'" %15s "`c3'"
             local rlab`r' `"`lab`i''"'
             local rrow`r' "`mk'"
             local rw`r' = cond("`wt`i''" != "", "[`wt`i'' `we`i'']", "")
         }
     }
-    display as txt "{hline 17}{c BT}{hline 60}"
+    display as txt "{hline 16}{c BT}{hline 61}"
     if (`anyw') display as txt "* weighted run."
 
     if (`"`expfile'"' != "") {
